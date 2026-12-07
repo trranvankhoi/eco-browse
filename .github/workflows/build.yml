@@ -1,0 +1,81 @@
+name: build
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Test logic
+        run: dotnet run --project src/EcoBrowse.Core.Tests/EcoBrowse.Core.Tests.csproj -c Release
+
+      - name: Build app
+        run: dotnet build src/EcoBrowse.App/EcoBrowse.App.csproj -c Release
+
+      - name: Publish framework-dependent
+        run: >
+          dotnet publish src/EcoBrowse.App/EcoBrowse.App.csproj
+          -c Release -r win-x64 --self-contained false
+          -p:PublishSingleFile=true -o dist/app
+
+      - name: Publish portable
+        run: >
+          dotnet publish src/EcoBrowse.App/EcoBrowse.App.csproj
+          -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -o dist/portable
+
+      - name: Package and checksum
+        shell: pwsh
+        run: |
+          Remove-Item dist/app/*.pdb, dist/app/*.xml, dist/portable/*.pdb, dist/portable/*.xml -ErrorAction SilentlyContinue
+          Compress-Archive -Path dist/app/* -DestinationPath dist/EcoBrowse-win-x64.zip -Force
+          Compress-Archive -Path dist/portable/* -DestinationPath dist/EcoBrowse-portable-win-x64.zip -Force
+          Get-FileHash dist/EcoBrowse-win-x64.zip, dist/EcoBrowse-portable-win-x64.zip -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash)  $([IO.Path]::GetFileName($_.Path))" } |
+            Set-Content dist/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EcoBrowse-win-x64
+          path: |
+            dist/EcoBrowse-win-x64.zip
+            dist/EcoBrowse-portable-win-x64.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test-and-build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: EcoBrowse-win-x64
+          path: artifacts
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" artifacts/* \
+            --title "EcoBrowse $GITHUB_REF_NAME" \
+            --generate-notes

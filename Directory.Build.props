@@ -1,0 +1,13 @@
+<Project>
+
+  <!--
+    Optional build-output redirection. On machines with a small home partition
+    (or for CI) set ECOBROWSE_ARTIFACTS to a folder outside the repo, e.g.
+      ECOBROWSE_ARTIFACTS=/tmp/ecobrowse-artifacts dotnet build
+    Normal Windows builds keep the default bin/obj layout.
+  -->
+  <PropertyGroup Condition="'$(ECOBROWSE_ARTIFACTS)' != ''">
+    <ArtifactsPath>$(ECOBROWSE_ARTIFACTS)</ArtifactsPath>
+  </PropertyGroup>
+
+</Project>

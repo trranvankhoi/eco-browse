@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>EcoBrowse</RootNamespace>
+    <AssemblyName>EcoBrowse</AssemblyName>
+    <Version>1.1.0</Version>
+    <FileVersion>1.1.0.0</FileVersion>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
+    <InformationalVersion>1.1.0</InformationalVersion>
+    <Authors>EcoBrowse</Authors>
+    <Company>EcoBrowse</Company>
+    <Product>EcoBrowse</Product>
+    <Description>Trình duyệt Windows nhẹ, riêng tư, dùng WebView2. Ít RAM, ít CPU, không telemetry.</Description>
+    <Copyright>Copyright © 2026 EcoBrowse</Copyright>
+    <NeutralLanguage>vi-VN</NeutralLanguage>
+    <!-- Lets us cross-compile the Windows executable from Linux/macOS. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <DebugType>embedded</DebugType>
+    <ApplicationIcon>../../assets/EcoBrowse.ico</ApplicationIcon>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+    <ProjectReference Include="../EcoBrowse.Core/EcoBrowse.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="../../assets/blocklist.txt" Link="assets/blocklist.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../assets/extensions/README.txt" Link="assets/extensions/README.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
