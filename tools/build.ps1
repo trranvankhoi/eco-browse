@@ -75,6 +75,16 @@ try {
         if (Test-Path -LiteralPath $exe) {
             $size = [math]::Round((Get-Item -LiteralPath $exe).Length / 1MB, 2)
             Write-Host "==> Xong: $exe ($size MB)" -ForegroundColor Green
+
+            if ($CodeSign) {
+                if (-not $CodeSignCertificate) {
+                    throw "-CodeSign yêu cầu -CodeSignCertificate (ví dụ: 'CN=EcoBrowse')."
+                }
+                $signArgs = @("-Exe", $exe, "-Cert", $CodeSignCertificate, "-TimeStamp", $CodeSignTimeStamp)
+                Write-Host "==> Bắt đầu ký số…" -ForegroundColor Cyan
+                & "$PSScriptRoot/sign.ps1" @signArgs
+                if ($LASTEXITCODE -ne 0) { throw "Ký số thất bại (exit $LASTEXITCODE)." }
+            }
         }
     }
     else {

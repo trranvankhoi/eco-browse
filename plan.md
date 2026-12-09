@@ -285,7 +285,8 @@ Thời lượng là ước lượng cho **một người**, chưa tính thời g
 | App icon + metadata | Nhìn chuyên nghiệp |
 | Installer per-user | Cài như app bình thường |
 | Portable mode thật | Settings cạnh exe |
-| Ký số code signing | Giảm cảnh báo SmartScreen (cần chứng chỉ) |
+| Ký số code signing | ⚙️ Đã chuẩn bị script + csproj, chờ chứng chỉ trên Windows | Giảm cảnh báo SmartScreen |
+| Installer per-user | Cài như app bình thường | ⏳ Chưa làm |
 | CI/CD GitHub Actions | Build/test/publish tự động |
 | Release notes + checksum | Phát hành minh bạch |
 | “Check for updates” thủ công | Không auto-update ngầm |

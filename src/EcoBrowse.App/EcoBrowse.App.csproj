@@ -24,6 +24,14 @@
     <DebugType>embedded</DebugType>
     <ApplicationIcon>../../assets/EcoBrowse.ico</ApplicationIcon>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+
+    <!-- Code signing (tùy chọn, chỉ bật khi có chứng chỉ thực trên Windows).
+         Ví dụ dùng trên Windows:
+           dotnet publish ... -p:CodeSignCertificate="CN=EcoBrowse" -p:CodeSignTimestampServer="http://timestamp.digicert.com" -->
+    <CodeSignCertificate Condition="'$(CodeSignCertificate)' == ''">''</CodeSignCertificate>
+    <CodeSignTimestampServer Condition="'$(CodeSignTimestampServer)' == ''">http://timestamp.digicert.com</CodeSignTimestampServer>
+    <CodeSignDescription Condition="'$(CodeSignDescription)' == ''">EcoBrowse — trình duyệt nhẹ, riêng tư</CodeSignDescription>
+    <CodeSignUrl Condition="'$(CodeSignUrl)' == ''">https://github.com/trranvankhoi/eco-browse</CodeSignUrl>
   </PropertyGroup>
 
   <ItemGroup>
