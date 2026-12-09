@@ -303,14 +303,14 @@ Cột “Đề xuất” là ý kiến kỹ thuật, không phải quyết đị
 |---|---|---|---|---|---|
 | P0 | Smoke test Windows + sửa lỗi | Bắt buộc trước khi phát hành | S | Thấp | **Duyệt ngay** |
 | P1 | Dark mode + theo hệ thống | UI hiện đại | M | Thấp | **Đã duyệt — đã làm (Phase 6.1)** |
-| P2 | Kéo-thả tab + pin tab + menu tab | Hoàn thiện trải nghiệm Chrome | M | Thấp | **Duyệt** |
-| P3 | Omnibox suggestions từ history | Gõ nhanh hơn | M | Thấp | **Duyệt** |
-| P4 | Find bar + hover URL + zoom indicator | Chi tiết giống Chrome | S–M | Thấp | **Duyệt** |
-| P5 | UI xin quyền theo site | Bảo mật + dùng được site cần quyền | M | Trung bình | **Duyệt** |
-| P6 | Cảnh báo file tải nguy hiểm | Giảm malware | S | Thấp | **Duyệt** |
-| P7 | `eco://settings` + `eco://newtab` | Không cần sửa JSON | M–L | Thấp | **Duyệt** |
-| P8 | Bookmarks + History | Tính năng cơ bản | M | Thấp | **Duyệt nếu cần** |
-| P9 | Multi-window session | Không mất tab | M | Trung bình | **Duyệt** |
+| P2 | Kéo-thả tab + pin tab + menu tab | Hoàn thiện trải nghiệm Chrome | M | Thấp | **Đã duyệt — đã làm (Phase 6.1)** |
+| P3 | Omnibox suggestions từ history | Gõ nhanh hơn | M | Thấp | **Đã duyệt — đã làm (Phase 6.1)** |
+| P4 | Find bar + hover URL + zoom indicator | Chi tiết giống Chrome | S–M | Thấp | **Đã duyệt — đã làm (Phase 6.1)** |
+| P5 | UI xin quyền theo site | Bảo mật + dùng được site cần quyền | M | Trung bình | **Đã duyệt — đã làm (Giai đoạn 2)** |
+| P6 | Cảnh báo file tải nguy hiểm | Giảm malware | S | Thấp | **Đã duyệt — đã làm (Giai đoạn 2)** |
+| P7 | `eco://settings` + `eco://newtab` | Không cần sửa JSON | M–L | Thấp | **Đã duyệt — đã làm (Phase 3)** |
+| P8 | Bookmarks + History | Tính năng cơ bản | M | Thấp | **Đã duyệt — đã làm (Phase 3)** |
+| P9 | Multi-window session | Không mất tab | M | Trung bình | **Đã duyệt — đã làm (trước Phase 3)** |
 | P10 | Icon + installer + portable mode | Phát hành chuyên nghiệp | M | Thấp | **Duyệt** |
 | P11 | CI/CD + release notes + checksum | Quy trình ổn định | S–M | Thấp | **Duyệt** |
 
@@ -344,14 +344,14 @@ Cột “Đề xuất” là ý kiến kỹ thuật, không phải quyết đị
 
 - [ ] P0 — Làm ngay (khuyến nghị bắt buộc)
 - [x] P1 — Dark mode + theo hệ thống (đã làm trong Phase 6.1)
-- [ ] P2 — Tab drag + pin
-- [ ] P3 — Omnibox suggestions
-- [ ] P4 — Find bar / hover URL / zoom
-- [ ] P5 — Permission UI theo site
-- [ ] P6 — Cảnh báo file tải
-- [ ] P7 — `eco://settings` + new tab
-- [ ] P8 — Bookmarks + History
-- [ ] P9 — Multi-window session
+- [x] P2 — Kéo-thả tab + pin tab + menu tab (đã làm Phase 6.1)
+- [x] P3 — Omnibox suggestions từ history (đã làm Phase 6.1)
+- [x] P4 — Find bar + hover URL + zoom indicator (đã làm Phase 6.1)
+- [x] P5 — UI xin quyền theo site (đã làm Giai đoạn 2)
+- [x] P6 — Cảnh báo file tải nguy hiểm (đã làm Giai đoạn 2)
+- [x] P7 — eco://settings + eco://newtab (đã làm Phase 3)
+- [x] P8 — Bookmarks + History (đã làm Phase 3)
+- [x] P9 — Multi-window session (đã làm trước Phase 3)
 - [ ] P10 — Icon + installer
 - [ ] P11 — CI/CD + release
 - [ ] P12 — Vertical tabs / groups
