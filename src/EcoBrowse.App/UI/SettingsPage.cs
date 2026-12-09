@@ -160,6 +160,33 @@ internal sealed class SettingsPage : Control
                 "Mở dialog Save As thay vì tải thẳng vào thư mục Downloads"),
         }));
 
+        // Cập nhật
+        _sections.Add(new SettingsSection("Cập nhật", new[]
+        {
+            new SettingsItem("URL kiểm tra phiên bản mới", "EditUpdateUrl",
+                () =>
+                {
+                    var file = EcoBrowse.AppPaths.SettingsFile;
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = "notepad.exe",
+                        Arguments = $"\"{file}\"",
+                        UseShellExecute = true
+                    });
+                }, "Mở ecobrowse.json để sửa URL manifest JSON. Ví dụ: https://mymanifest.example.com/manifest.json. Để trắng = không kiểm tra."),
+
+            new SettingsItem("Kênh cập nhật", "UpdateChannel",
+                new List<(string Label, string Value)> { ("Stable", "stable"), ("Beta", "beta"), ("Dev", "dev") },
+                _settings.UpdateChannel,
+                v => { _settings.UpdateChannel = v; MarkDirty(); },
+                "Chỉ nhận thông báo cho kênh này."),
+
+            new SettingsItem("Tự kiểm tra cập nhật khi khởi động", "AutoUpdateEnabled",
+                _settings.AutoUpdateEnabled,
+                v => { _settings.AutoUpdateEnabled = v; MarkDirty(); },
+                "Mặc định tắt để tôn trọng 'không auto-update ngầm'."),
+        }));
+
         // Advanced / Maintenance
         _sections.Add(new SettingsSection("Nâng cao & Bảo trì", new[]
         {

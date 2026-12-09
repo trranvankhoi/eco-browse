@@ -2832,11 +2832,7 @@ public sealed class MainForm : Form
 
         try
         {
-            _updateManager.DownloadProgressChanged += (received, total) =>
-            {
-                dlg.Report(received, total);
-            };
-
+            // Progress đã được xử lý bởi OnUpdateDownloadProgress (đã đăng ký trong constructor).
             await _updateManager.DownloadUpdateAsync(info);
 
             dlg.Close();

@@ -94,8 +94,8 @@ public sealed class AppSettings
     /// <summary>Tự kiểm tra cập nhật khi khởi động (mặc định tắt, tôn trọng "không auto-update ngầm").</summary>
     public bool AutoUpdateEnabled { get; set; } = false;
 
-    /// <summary>URL manifest JSON dùng để kiểm tra phiên bản mới.</summary>
-    public string UpdateCheckUrl { get; set; } = "https://api.github.com/repos/ecobrowse/ecobrowse/releases/latest";
+    /// <summary>URL manifest JSON dùng để kiểm tra phiên bản mới. Để trắng = không kiểm tra.</summary>
+    public string UpdateCheckUrl { get; set; } = "";
 
     /// <summary>Kênh cập nhật: stable | beta | dev.</summary>
     public string UpdateChannel { get; set; } = "stable";
