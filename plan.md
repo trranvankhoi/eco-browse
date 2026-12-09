@@ -311,21 +311,21 @@ Cột “Đề xuất” là ý kiến kỹ thuật, không phải quyết đị
 | P7 | `eco://settings` + `eco://newtab` | Không cần sửa JSON | M–L | Thấp | **Đã duyệt — đã làm (Phase 3)** |
 | P8 | Bookmarks + History | Tính năng cơ bản | M | Thấp | **Đã duyệt — đã làm (Phase 3)** |
 | P9 | Multi-window session | Không mất tab | M | Trung bình | **Đã duyệt — đã làm (trước Phase 3)** |
-| P10 | Icon + installer + portable mode | Phát hành chuyên nghiệp | M | Thấp | **Duyệt** |
-| P11 | CI/CD + release notes + checksum | Quy trình ổn định | S–M | Thấp | **Duyệt** |
+
+
 
 ### 7.2. Nhóm mở rộng — làm sau khi ổn định
 
 | ID | Tính năng | Giá trị | Công sức | Rủi ro | Đề xuất |
 |---|---|---|---|---|---|
-| P12 | Vertical tabs / tab groups | Nhiều tab gọn hơn | L | Trung bình | **Đã duyệt — chờ làm** |
-| P13 | Reader mode | Đọc bài sạch | M | Trung bình | **Đã duyệt — chờ làm** |
-| P14 | Screenshot + QR share + Print | Tiện chia sẻ | M | Thấp | **Đã duyệt — chờ làm** |
-| P15 | Adblock cosmetic + per-site | Chặn đẹp hơn | M–L | Trung bình | **Đã duyệt — chờ làm** |
-| P16 | Extension manager nâng cao | Quản lý tốt hơn | M | Trung bình | **Đã duyệt — chờ làm** |
-| P17 | DNS-over-HTTPS tuỳ chọn | Riêng tư hơn | S | Trung bình | **Đã duyệt — chờ làm** |
-| P18 | Custom title bar | Đẹp hơn | M | Cao (WinForms) | **Đã duyệt — chờ làm** |
-| P19 | Media controls | Điều khiển nhạc/video | M | Trung bình | **Đã duyệt — chờ làm** |
+| P12 | Vertical tabs / tab groups | Nhiều tab gọn hơn | L | Trung bình | **Đang làm** |
+| P13 | Reader mode | Đọc bài sạch | M | Trung bình | **Đang làm** |
+| P14 | Screenshot + QR share + Print | Tiện chia sẻ | M | Thấp | **Đang làm** |
+| P15 | Adblock cosmetic + per-site | Chặn đẹp hơn | M–L | Trung bình | **Đang làm** |
+| P16 | Extension manager nâng cao | Quản lý tốt hơn | M | Trung bình | **Đang làm** |
+| P17 | DNS-over-HTTPS tuỳ chọn | Riêng tư hơn | S | Trung bình | **Đang làm** |
+| P18 | Custom title bar | Đẹp hơn | M | Cao (WinForms) | **Đang làm** |
+| P19 | Media controls | Điều khiển nhạc/video | M | Trung bình | **Đang làm** |
 | P20 | PWA install | Cài web app | L | Cao | Chưa nên |
 | P21 | Workspaces / profiles | Tách công việc | L | Cao | Chưa nên |
 
@@ -352,16 +352,16 @@ Cột “Đề xuất” là ý kiến kỹ thuật, không phải quyết đị
 - [x] P7 — eco://settings + eco://newtab (đã làm Phase 3)
 - [x] P8 — Bookmarks + History (đã làm Phase 3)
 - [x] P9 — Multi-window session (đã làm trước Phase 3)
-- [ ] P10 — Icon + installer
-- [ ] P11 — CI/CD + release
-- [x] P12 — Vertical tabs / tab groups (đã duyệt, chờ làm)
-- [x] P13 — Reader mode (đã duyệt, chờ làm)
-- [x] P14 — Screenshot + QR share + Print (đã duyệt, chờ làm)
-- [x] P15 — Adblock cosmetic + per-site (đã duyệt, chờ làm)
-- [x] P16 — Extension manager nâng cao (đã duyệt, chờ làm)
-- [x] P17 — DNS-over-HTTPS tuỳ chọn (đã duyệt, chờ làm)
-- [x] P18 — Custom title bar (đã duyệt, chờ làm)
-- [x] P19 — Media controls (đã duyệt, chờ làm)
+
+
+- [x] P12 — Vertical tabs / tab groups (đang làm)
+- [x] P13 — Reader mode (đang làm)
+- [x] P14 — Screenshot + QR share + Print (đang làm)
+- [x] P15 — Adblock cosmetic + per-site (đang làm)
+- [x] P16 — Extension manager nâng cao (đang làm)
+- [x] P17 — DNS-over-HTTPS tuỳ chọn (đang làm)
+- [x] P18 — Custom title bar (đang làm)
+- [x] P19 — Media controls (đang làm)
 - [ ] P22–P27 — (mặc định **không** làm)
 
 ---
