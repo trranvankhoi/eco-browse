@@ -479,7 +479,16 @@ internal sealed class TabStrip : Control
             item.Click += (_, _) => TabActivated?.Invoke(t.Id);
             menu.Items.Add(item);
         }
-        menu.Closed += (_, _) => BeginInvoke(new Action(menu.Dispose));
+        menu.Closed += (_, _) =>
+        {
+            if (!menu.IsDisposed)
+            {
+                BeginInvoke(new Action(() =>
+                {
+                    if (!menu.IsDisposed) menu.Dispose();
+                }));
+            }
+        };
         menu.Show(this, new Point(Math.Max(0, _overflowRect.Left), Height));
     }
 }

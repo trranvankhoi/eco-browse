@@ -93,7 +93,7 @@ Mục tiêu không phải thay thế Chrome/Edge về tính năng, mà là:
 | Bản portable | `dist/portable/EcoBrowse.exe` ~64 MB (không cần cài .NET) |
 | Bản đóng gói | `dist/EcoBrowse-portable-win-x64.zip` ~59 MB |
 | Kiểm thử giao diện | **Chưa chạy trên Windows thật** (môi trường phát triển Linux headless) |
-| Version | 1.4.0 |
+| Version | 1.4.1 |
 | Git | Chưa có repository chính thức |
 | Tối ưu RAM | MaxLiveViews=3, MemoryBudgetMB=600, IdleLow=30s, DeepSleep=3p, AggressiveMemoryMode, media-cache-size, disable-dev-shm-usage |
 

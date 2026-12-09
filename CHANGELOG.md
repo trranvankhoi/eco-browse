@@ -4,6 +4,19 @@ Mọi thay đổi đáng chú ý của EcoBrowse được ghi ở đây.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
 phiên bản theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [1.4.1] — 2026-12-09
+
+### Sửa lỗi crash (theo log thực tế trên Windows)
+- `NullReferenceException` tại `MainForm.WireEvents()`: `_bookmarkButton`, `_historyStore`, `_historyPage` chưa khởi tạo trong constructor → đã khởi tạo đầy đủ.
+- `ObjectDisposedException: ContextMenuStrip`: menu bị dispose trong khi đang xử lý click (TabStrip overflow, tab context menu, main menu, extension menu, WebView2 context menu) → đã dùng `BeginInvoke` + kiểm tra `IsDisposed` trước khi dispose tất cả 5 chỗ.
+- `InvalidOperationException` / `COMException 0x8007139F`: `CoreWebView2Profile` đã bị disposed khi truy cập extension sau deep sleep → đã thêm `IsProfileDisposed()` helper và try-catch trong `ExtensionManager.LoadAsync/InstallFromFolderAsync/SetEnabledAsync/RemoveAsync`.
+- `Log.Warn` chỉ nhận 1 argument (không phải 2) → đã sửa tất cả 4 chỗ.
+- `CoreWebView2Extension` type không tồn tại trong WebView2 1.0.4370.26 → đã dùng `dynamic` thay thế.
+
+### Build
+- Clean build: 0 error trên mọi project.
+- Test logic: 94/94 pass.
+
 ## [1.4.0] — 2026-12-09
 
 ### Tối ưu RAM / CPU (giảm tiêu thụ bộ nhớ)

@@ -99,6 +99,8 @@ public sealed class MainForm : Form
         _bookmarkStore = new BookmarkStore(Path.Combine(AppPaths.DataDir, "Bookmarks", "bookmarks.json"));
         _bookmarksBar = new BookmarksBar(_bookmarkStore, url => _ = NavigateAsync(url));
         _bookmarksPage = new BookmarksPage(_bookmarkStore, url => _ = NavigateAsync(url));
+        _historyStore = new HistoryStore(Path.Combine(AppPaths.DataDir, "History", "history.json"));
+        _historyPage = new HistoryPage(_historyStore, url => _ = NavigateAsync(url));
 
         _updateChecker = new UpdateChecker(_settings.UpdateCheckUrl);
         _updateManager = new UpdateManager();
@@ -139,7 +141,8 @@ public sealed class MainForm : Form
         _screenshotButton = MakeButton(GlyphKind.Close, "Chụp màn hình trang", toggle: false);
         _mediaButton = MakeButton(GlyphKind.Info, "Điều khiển phát nội dung", toggle: true);
         _verticalTabsButton = MakeButton(GlyphKind.Extensions, "Tab dọc (vertical tabs)", toggle: true);
-        _updateButton = MakeButton(GlyphKind.Info, "Kiểm tra cập nhật…");
+        _updateButton = MakeButton(GlyphKind.Info, "Kiểm tra cập nhât…");
+        _bookmarkButton = MakeButton(GlyphKind.Star, "Thêm bookmark (Ctrl+D)", toggle: true);
 
         _statusLabel = new Label
         {
@@ -950,7 +953,13 @@ public sealed class MainForm : Form
             menu.Closed += (_, _) =>
             {
                 try { d.Complete(); } catch { }
-                try { BeginInvoke(new Action(menu.Dispose)); } catch { try { menu.Dispose(); } catch { } }
+                if (!menu.IsDisposed)
+                {
+                    BeginInvoke(new Action(() =>
+                    {
+                        if (!menu.IsDisposed) menu.Dispose();
+                    }));
+                }
             };
             e.Handled = true;
             try
@@ -2229,7 +2238,16 @@ public sealed class MainForm : Form
         menu.Items.Add(new ToolStripSeparator());
         Add("Mở lại tab vừa đóng", ReopenClosedTab, _closedUrls.Count > 0);
 
-        menu.Closed += (_, _) => BeginInvoke(new Action(menu.Dispose));
+        menu.Closed += (_, _) =>
+        {
+            if (!menu.IsDisposed)
+            {
+                BeginInvoke(new Action(() =>
+                {
+                    if (!menu.IsDisposed) menu.Dispose();
+                }));
+            }
+        };
         menu.Show(screenPoint);
     }
 
@@ -2382,7 +2400,16 @@ public sealed class MainForm : Form
         Add("Phím tắt & giới thiệu", ShowAbout);
         Add("Thoát", Close);
 
-        menu.Closed += (_, _) => BeginInvoke(new Action(menu.Dispose));
+        menu.Closed += (_, _) =>
+        {
+            if (!menu.IsDisposed)
+            {
+                BeginInvoke(new Action(() =>
+                {
+                    if (!menu.IsDisposed) menu.Dispose();
+                }));
+            }
+        };
         menu.Show(_menuButton, new Point(0, _menuButton.Height));
     }
 
@@ -2431,7 +2458,16 @@ public sealed class MainForm : Form
             menu.Items.Add(new ToolStripMenuItem(ex.Message) { Enabled = false });
         }
 
-        menu.Closed += (_, _) => BeginInvoke(new Action(menu.Dispose));
+        menu.Closed += (_, _) =>
+        {
+            if (!menu.IsDisposed)
+            {
+                BeginInvoke(new Action(() =>
+                {
+                    if (!menu.IsDisposed) menu.Dispose();
+                }));
+            }
+        };
         menu.Show(_extensionButton, new Point(0, _extensionButton.Height));
     }
 

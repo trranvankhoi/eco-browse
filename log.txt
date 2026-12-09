@@ -241,7 +241,16 @@ KIỂM TRA:
 - Test logic: 94/94 pass, exit code 0.
 - Build EcoBrowse.App (win-x64, EnableWindowsTargeting): 0 error (11 warning cũ, không liên quan mã mới).
 
+SỬA LỖI CRASH (theo log thực tế trên Windows - 2026-12-09):
+- MainForm.cs: `_bookmarkButton`, `_historyStore`, `_historyPage` chưa khởi tạo trong constructor → NullReferenceException tại WireEvents() line 399. Đã thêm khởi tạo đầy đủ.
+- TabStrip.cs ShowOverflowMenu: ContextMenuStrip bị dispose trong khi đang xử lý click → ObjectDisposedException. Đã dùng BeginInvoke + kiểm tra IsDisposed trước khi dispose.
+- MainForm.cs ShowTabContextMenu/ShowMainMenu/ShowExtensionsMenuAsync/HandleContextMenuRequested: cùng lỗi ContextMenuStrip disposed. Đã sửa tất cả 4 chỗ.
+- ExtensionManager.cs: CoreWebView2Profile disposed khi truy cập extensions sau deep sleep → InvalidOperationException/COMException 0x8007139F. Đã thêm IsProfileDisposed() helper và try-catch trong LoadAsync/InstallFromFolderAsync/SetEnabledAsync/RemoveAsync.
+- ExtensionManager.cs: Log.Warn chỉ nhận 1 argument (không phải 2). Đã sửa tất cả 4 chỗ.
+- ExtensionManager.cs: CoreWebView2Extension type không tồn tại trong WebView2 1.0.4370.26. Đã dùng dynamic thay thế.
+
 GHI CHÚ:
 - Máy là Linux headless, không có .NET SDK ban đầu → đã cài vào /overlays/dotnet.
 - Không thể chạy thử giao diện WinForms/WebView2 trên Linux.
 - Dự án chưa có file .sln, build từng project riêng.
+- Release v1.4.0 đã rebuild và upload lại các file exe đã sửa lỗi crash.

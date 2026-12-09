@@ -52,6 +52,12 @@ public sealed class ExtensionManager
                 });
             }
         }
+        catch (Exception ex) when (IsProfileDisposed(ex))
+        {
+            Log.Warn("Listing extensions failed: WebView2 profile disposed - " + ex.Message);
+            throw new InvalidOperationException(
+                "WebView2 profile đã bị đóng (ví dụ sau deep sleep). Hãy khởi động lại EcoBrowse để dùng extension.", ex);
+        }
         catch (Exception ex)
         {
             Log.Error("Listing extensions failed", ex);
@@ -70,7 +76,17 @@ public sealed class ExtensionManager
         if (!File.Exists(Path.Combine(folderPath, "manifest.json")))
             throw new FileNotFoundException("Thư mục không chứa manifest.json: " + folderPath);
 
-        var extension = await _profile!.AddBrowserExtensionAsync(folderPath);
+        dynamic? extension = null;
+        try
+        {
+            extension = await _profile!.AddBrowserExtensionAsync(folderPath);
+        }
+        catch (Exception ex) when (IsProfileDisposed(ex))
+        {
+            Log.Warn("Install extension failed: WebView2 profile disposed - " + ex.Message);
+            throw new InvalidOperationException(
+                "WebView2 profile đã bị đóng (ví dụ sau deep sleep). Hãy khởi động lại EcoBrowse để cài extension.", ex);
+        }
 
         var name = CrxInstaller.ReadExtensionName(folderPath, extension.Id);
         Remember(extension.Id, name, folderPath, extension.IsEnabled);
@@ -113,9 +129,19 @@ public sealed class ExtensionManager
     {
         RequireReady();
 
-        var extension = (await _profile!.GetBrowserExtensionsAsync())
-            .FirstOrDefault(e => string.Equals(e.Id, extensionId, StringComparison.OrdinalIgnoreCase))
-            ?? throw new InvalidOperationException("Không tìm thấy extension " + extensionId);
+        dynamic extension = null!;
+        try
+        {
+            extension = (await _profile!.GetBrowserExtensionsAsync())
+                .FirstOrDefault(e => string.Equals(e.Id, extensionId, StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidOperationException("Không tìm thấy extension " + extensionId);
+        }
+        catch (Exception ex) when (IsProfileDisposed(ex))
+        {
+            Log.Warn("Set extension enabled failed: WebView2 profile disposed - " + ex.Message);
+            throw new InvalidOperationException(
+                "WebView2 profile đã bị đóng (ví dụ sau deep sleep). Hãy khởi động lại EcoBrowse để quản lý extension.", ex);
+        }
 
         await extension.EnableAsync(enabled);
 
@@ -132,8 +158,18 @@ public sealed class ExtensionManager
     {
         RequireReady();
 
-        var extension = (await _profile!.GetBrowserExtensionsAsync())
-            .FirstOrDefault(e => string.Equals(e.Id, extensionId, StringComparison.OrdinalIgnoreCase));
+        dynamic? extension = null;
+        try
+        {
+            extension = (await _profile!.GetBrowserExtensionsAsync())
+                .FirstOrDefault(e => string.Equals(e.Id, extensionId, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception ex) when (IsProfileDisposed(ex))
+        {
+            Log.Warn("Remove extension failed: WebView2 profile disposed - " + ex.Message);
+            throw new InvalidOperationException(
+                "WebView2 profile đã bị đóng (ví dụ sau deep sleep). Hãy khởi động lại EcoBrowse để quản lý extension.", ex);
+        }
 
         if (extension is not null)
         {
@@ -189,6 +225,16 @@ public sealed class ExtensionManager
         }
 
         SettingsStore.Save(AppPaths.SettingsFile, _settings);
+    }
+
+    /// <summary>Kiểm tra xem exception có phải do WebView2 profile đã bị disposed hay không.</summary>
+    private static bool IsProfileDisposed(Exception ex)
+    {
+        var msg = (ex.Message ?? "") + " " + (ex.InnerException?.Message ?? "");
+        return msg.Contains("disposed", StringComparison.OrdinalIgnoreCase)
+            || msg.Contains("0x8007139F")
+            || msg.Contains("not in the correct state", StringComparison.OrdinalIgnoreCase)
+            || msg.Contains("cannot be accessed after", StringComparison.OrdinalIgnoreCase);
     }
 
     private void RequireReady()
