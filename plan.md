@@ -302,7 +302,7 @@ Cột “Đề xuất” là ý kiến kỹ thuật, không phải quyết đị
 | ID | Tính năng | Giá trị | Công sức | Rủi ro | Đề xuất |
 |---|---|---|---|---|---|
 | P0 | Smoke test Windows + sửa lỗi | Bắt buộc trước khi phát hành | S | Thấp | **Duyệt ngay** |
-| P1 | Dark mode + theo hệ thống | UI hiện đại | M | Thấp | **Duyệt** |
+| P1 | Dark mode + theo hệ thống | UI hiện đại | M | Thấp | **Đã duyệt — đã làm (Phase 6.1)** |
 | P2 | Kéo-thả tab + pin tab + menu tab | Hoàn thiện trải nghiệm Chrome | M | Thấp | **Duyệt** |
 | P3 | Omnibox suggestions từ history | Gõ nhanh hơn | M | Thấp | **Duyệt** |
 | P4 | Find bar + hover URL + zoom indicator | Chi tiết giống Chrome | S–M | Thấp | **Duyệt** |
@@ -343,7 +343,7 @@ Cột “Đề xuất” là ý kiến kỹ thuật, không phải quyết đị
 ### 7.4. Bạn cần quyết định
 
 - [ ] P0 — Làm ngay (khuyến nghị bắt buộc)
-- [ ] P1 — Dark mode
+- [x] P1 — Dark mode + theo hệ thống (đã làm trong Phase 6.1)
 - [ ] P2 — Tab drag + pin
 - [ ] P3 — Omnibox suggestions
 - [ ] P4 — Find bar / hover URL / zoom
