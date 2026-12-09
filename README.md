@@ -276,6 +276,44 @@ WebView2 chỉ hỗ trợ **unpacked extension**, nên EcoBrowse cài bằng cá
 
 ---
 
+## Cập nhật
+
+EcoBrowse hỗ trợ **kiểm tra phiên bản mới qua mạng** (không tự động ngầm, tôn trọng tinh thần "không telemetry"):
+
+- **Kiểm tra thủ công**: menu ⋯ → **Kiểm tra cập nhật…**
+- **Tự kiểm tra khi khởi động**: menu ⋯ → **Tự kiểm tra cập nhật khi khởi động** (mặc định tắt)
+- Khi có phiên bản mới, dialog sẽ hỏi trước khi tải và khởi động lại để áp dụng.
+- Bản cập nhật được xác thực bằng **SHA256** trước khi cài đặt.
+- Không telemetry: chỉ gọi đến manifest JSON bạn tự cấu hình trong `ecobrowse.json` (`UpdateCheckUrl`).
+
+Cấu hình trong `ecobrowse.json`:
+
+| Khoá | Mặc định | Ý nghĩa |
+|------|----------|---------|
+| `AutoUpdateEnabled` | `false` | Kiểm tra cập nhật tự động khi khởi động |
+| `UpdateCheckUrl` | GitHub Releases API | URL manifest JSON phiên bản mới |
+| `UpdateChannel` | `stable` | Kênh: `stable` \| `beta` \| `dev` |
+| `IgnoredVersion` | `""` | Phiên bản đã chọn bỏ qua (không thông báo lại) |
+| `LastUpdateCheckUtc` | — | Lần kiểm tra gần nhất |
+
+Manifest JSON mẫu (`UpdateCheckUrl`):
+
+```json
+{
+  "version": "1.2.0",
+  "name": "EcoBrowse 1.2.0",
+  "download_url": "https://github.com/ecobrowse/ecobrowse/releases/download/v1.2.0/EcoBrowse-portable-win-x64.exe",
+  "sha256": "abc123...",
+  "body": "Sửa lỗi dark mode, thêm nút ghim tab.",
+  "mandatory": false,
+  "channel": "stable"
+}
+```
+
+**Lưu ý kỹ thuật**: vì file `.exe` đang chạy không thể ghi đè trực tiếp trên Windows, EcoBrowse tải bản mới về file tạm, sau đó hỏi bạn có muốn khởi động lại để áp dụng không. Nếu exe nằm trong thư mục yêu cầu quyền admin (ví dụ `Program Files`), bạn sẽ thấy UAC yêu cầu quyền ghi file.
+
+---
+
 ## Benchmark
 
 ```powershell

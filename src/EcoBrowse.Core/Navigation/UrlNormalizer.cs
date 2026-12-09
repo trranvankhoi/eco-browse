@@ -12,14 +12,19 @@ public static class UrlNormalizer
         "http", "https", "file", "about", "chrome-extension", "edge", "view-source"
     };
 
-    public static string Normalize(string? input, string searchUrl, string homePage, bool httpsOnly = false)
+    public static string Normalize(string? input, string searchUrl, string homePage, bool httpsOnly = false,
+        IEnumerable<SearchEngine>? searchEngines = null)
     {
         input = (input ?? "").Trim();
         if (input.Length == 0) return homePage;
 
-        // The built-in new tab page is resolved before the scheme allowlist so the
-        // address bar can return to it without treating "eco:" as a web protocol.
-        if (InternalPages.IsNewTab(input)) return InternalPages.NewTab;
+        // Built-in pages are resolved before the scheme allowlist so the
+        // address bar can return to them without treating "eco:" as a web protocol.
+        if (InternalPages.IsInternal(input))
+        {
+            if (InternalPages.IsNewTab(input)) return InternalPages.NewTab;
+            return input;
+        }
 
         // Existing local files/folders can be opened directly from the address bar.
         try
@@ -72,6 +77,11 @@ public static class UrlNormalizer
 
         if (LooksLikeHost(input))
             return (PrefersHttp(input) ? "http://" : "https://") + input;
+
+        // Keyword search: "g keyword", "ddg keyword", etc.
+        var keywordResult = SearchEngineResolver.ResolveKeywordSearch(input,
+            searchEngines ?? Enumerable.Empty<SearchEngine>(), searchUrl);
+        if (keywordResult is not null) return keywordResult;
 
         return Search(searchUrl, input);
     }

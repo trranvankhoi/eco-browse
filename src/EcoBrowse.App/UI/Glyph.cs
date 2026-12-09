@@ -19,7 +19,8 @@ internal enum GlyphKind
     Close,
     Plus,
     Shield,
-    ImageOff
+    ImageOff,
+    Star
 }
 
 /// <summary>
@@ -148,6 +149,22 @@ internal static class Glyph
                 g.DrawLine(pen, X(0.54f), Y(0.66f), X(0.64f), Y(0.56f));
                 g.DrawLine(pen, X(0.14f), Y(0.86f), X(0.86f), Y(0.14f));
                 break;
+            case GlyphKind.Star:
+            {
+                // Five-pointed star
+                var points = new PointF[10];
+                var outerR = w * 0.42f;
+                var innerR = w * 0.16f;
+                var cx = X(0.50f);
+                var cy = Y(0.50f);
+                for (int i = 0; i < 10; i++)
+                {
+                    var r = (i % 2 == 0) ? outerR : innerR;
+                    var ang = -MathF.PI / 2 + i * MathF.PI / 5;
+                    points[i] = new PointF(cx + MathF.Cos(ang) * r, cy + MathF.Sin(ang) * r);
+                }
+                g.FillPolygon(brush, points);
+                break;}
         }
 
         g.Restore(state);

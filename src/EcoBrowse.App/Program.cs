@@ -37,6 +37,7 @@ internal static class Program
             AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error("Unhandled exception", e.ExceptionObject as Exception);
 
             var settings = SettingsStore.Load(AppPaths.SettingsFile);
+            ThemeManager.Apply(settings.ThemeMode);
             var inPrivate = args.Any(a => string.Equals(a, "--private", StringComparison.OrdinalIgnoreCase));
 
             var benchTabs = 0;

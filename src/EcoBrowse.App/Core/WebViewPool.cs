@@ -28,7 +28,8 @@ public sealed class ViewEntry
 /// </summary>
 public sealed class WebViewPool : IAsyncDisposable
 {
-    private static readonly Color DefaultBackground = Color.FromArgb(255, 30, 31, 34);
+    // Match the startup UI theme to avoid a flash on first paint.
+    private static readonly Color DefaultBackground = Color.FromArgb(255, 32, 33, 36);
 
     private readonly CoreWebView2Environment _environment;
     private readonly IntPtr _parentHwnd;
@@ -132,7 +133,16 @@ public sealed class WebViewPool : IAsyncDisposable
 
         try
         {
-            controller.DefaultBackgroundColor = DefaultBackground;
+            // Use the current UI background so the web page doesn't flash the
+            // opposite theme before it paints.
+            try
+            {
+                controller.DefaultBackgroundColor = UI.Theme.BackgroundForWebView;
+            }
+            catch
+            {
+                controller.DefaultBackgroundColor = DefaultBackground;
+            }
             controller.Bounds = _boundsProvider();
             controller.IsVisible = false;
             controller.AllowExternalDrop = false;

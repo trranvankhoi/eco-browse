@@ -4,6 +4,20 @@ Mọi thay đổi đáng chú ý của EcoBrowse được ghi ở đây.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
 phiên bản theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [1.2.0] — 2026-12-08
+
+### Thêm mới
+- **Kiểm tra cập nhật qua mạng** (tùy chọn, không chạy ngầm): menu ⋯ → "Kiểm tra cập nhật…", hoặc tự kiểm tra khi khởi động nếu bật `AutoUpdateEnabled`.
+- `UpdateChecker` (pure logic) lấy manifest JSON từ `UpdateCheckUrl` và so sánh phiên bản theo semver.
+- `UpdateManager` tải bản exe mới về file tạm, xác thực **SHA256**, rồi chuẩn bị script batch để khởi động lại và áp dụng.
+- `ProgressForm` hiển thị tiến trình tải xuống.
+- Cài đặt mới trong `ecobrowse.json`: `AutoUpdateEnabled`, `UpdateCheckUrl`, `UpdateChannel`, `IgnoredVersion`, `LastUpdateCheckUtc`.
+- Menu ⋯ thêm "Tự kiểm tra cập nhật khi khởi động".
+
+### Thay đổi
+- `AppSettings` bổ sung các khóa cấu hình cập nhật.
+- `MainForm` bổ sung menu và dialog thông báo cập nhật.
+
 ## [1.1.0] — 2026-12-07
 
 ### Thêm mới

@@ -1,0 +1,183 @@
+[2026-12-08] Phần 5 - việc làm tiếp theo (không bao gồm công việc trước)
+
+ĐÃ LÀM:
+- Thêm icon ứng dụng và metadata phiên bản 1.1.0.
+- Thêm CHANGELOG và workflow GitHub Actions (build/test/publish/release).
+- Tạo Git repo local, commit baseline và tag v1.1.0.
+- Build lại, tạo lại bản portable/zip/SHA256SUMS và cập nhật ecobrowse-updated.zip.
+- Cập nhật README.md, plan.md theo trạng thái mới.
+
+THÊM:
+- assets/EcoBrowse.ico (icon 16-256px).
+- tools/make-icon.py.
+- CHANGELOG.md.
+- .github/workflows/build.yml.
+- log.txt (file này).
+
+SỬA:
+- src/EcoBrowse.App/EcoBrowse.App.csproj (version/metadata/ApplicationIcon 1.1.0).
+- src/EcoBrowse.App/UI/MainForm.cs (gán icon cửa sổ từ exe).
+- README.md.
+- plan.md.
+
+XÓA:
+- Không xóa file nào.
+
+CHƯA LÀM (cần Windows thật):
+- Smoke test Windows 10/11, chụp screenshot, kiểm tra DPI, sửa lỗi visual (nếu có).
+
+[2026-12-08] Phần 6.1 (làm dở, dừng do giới hạn ngữ cảnh/token)
+
+ĐÃ LÀM:
+- Dark mode + theo hệ thống (Light/Dark/System), menu chọn trong Menu chính.
+- ThemeManager (đổi theme runtime, theo AppsUseLightTheme, nghe SystemEvents).
+- Theme chuyển từ static readonly sang mutable palette; NewTabPage/WebView2 nền đổi theo theme.
+- Hover URL hiện ở status bar (StatusBarTextChanged của WebView2).
+
+SỬA:
+- src/EcoBrowse.Core/Settings/AppSettings.cs (ThemeMode + NormalizeThemeMode).
+- src/EcoBrowse.App/UI/ThemeManager.cs (mới, thay Theme.cs).
+- src/EcoBrowse.App/UI/NewTabPage.cs (theo theme runtime).
+- src/EcoBrowse.App/Core/WebViewPool.cs (DefaultBackgroundColor theo theme).
+- src/EcoBrowse.App/UI/MainForm.cs (menu Giao diện, ApplyTheme, hover URL).
+- src/EcoBrowse.App/Program.cs (áp theme lúc khởi động).
+
+CHƯA LÀM (còn lại 6.1):
+- Kéo-thả sắp xếp tab.
+- Pin tab.
+- Menu chuột phải trên tab.
+- Tab overflow dropdown.
+- Find bar trong app.
+- Zoom indicator.
+- Context menu bổ sung (mở link tab mới, tìm selection...).
+
+GHI CHÚ:
+- Build pass, 94/94 test logic pass. Chưa chạy UI thật trên Windows.
+
+[2026-12-08] Phần 6.1 (hoàn thiện code trên Linux, chưa test UI Windows)
+
+ĐÃ LÀM:
+- Hoàn thiện các mục 6.1 còn lại: kéo-thả sắp xếp tab (có ranh giới tab ghim), ghim tab, menu chuột phải tab, tab overflow dropdown, find bar trong app, zoom indicator, context menu bổ sung trong trang.
+
+THÊM/SỬA:
+- src/EcoBrowse.Core/Tabs/TabManager.cs: IsPinned, lưu/khôi phục pin, Move/Pin/CloseOthers/CloseToRight/NormalizePinnedOrder.
+- src/EcoBrowse.App/UI/TabStrip.cs: pin/drag-drop/menu chuột phải/middle-click/overflow dropdown (⋯).
+- src/EcoBrowse.App/UI/MainForm.cs: menu chuột phải tab, đóng tab khác/bên phải, find bar (Ctrl+F, Enter/Shift+Enter/Esc), zoom indicator bấm để reset 100%, hover URL status bar, context menu WebView2 (mở link/ảnh tab mới, copy, tìm selection, back/forward/reload/save/source/select all/devtools), theme apply cho find/status.
+- src/EcoBrowse.App/UI/NewTabPage.cs: ClearSearch().
+- src/EcoBrowse.Core/Settings/AppSettings.cs + Program.cs + ThemeManager.cs/WebViewPool.cs: dark mode/system theme (từ phần trước).
+
+XÓA:
+- Không xóa file (Theme.cs đã thay bằng ThemeManager.cs ở phần trước).
+
+KIỂM TRA:
+- Build win-x64 Release: OK (0 error, warning MSB3277 cũ).
+- Test logic: 94/94 pass.
+
+CHƯA LÀM (cần Windows thật):
+- Chạy smoke test UI/UX thực tế trên Windows 10/11 (dark mode, kéo tab, menu chuột phải, find bar, context menu, zoom, overflow, DPI).
+
+[2026-12-08] Sửa crash theo log Windows (6.1)
+
+ĐÃ SỬA:
+- Omnibox.cs: sửa NullReferenceException khi khởi tạo (OnResize/LayoutInput chạy trước khi _input được gán) bằng cách tạo _input trước khi set Height + thêm null-guard.
+- MainForm.cs/TabStrip.cs: sửa ObjectDisposedException ContextMenuStrip bằng cách defer Dispose() qua BeginInvoke trong handler Closed (tránh dispose trong lúc menu đang xử lý click/đóng).
+
+KIỂM TRA:
+- dotnet build win-x64 Release: OK.
+- Chưa test UI thật trên Windows.
+
+GHI CHÚ:
+- Đã publish lại portable và cập nhật lại /home/lenhung55056/ecobrowse-updated.zip (link Python http.server port 8080 trỏ cùng file).
+
+[2026-12-08] Rà soát lỗi thêm (trước khi đóng gói lại)
+
+ĐÃ SỬA:
+- Omnibox.cs: thêm null-guard cho _input trong OnPaint/LayoutInput/ApplyFocusVisual (tránh NRE khi control vẽ/resize sớm).
+- NewTabPage.cs: thêm null-guard LayoutContent (phòng resize sớm).
+- TabStrip.cs: bỏ lambda event không unsubscribe, chuyển sang handler có unsubscribe + Dispose(); thêm InvokeRequired guard khi đổi theme.
+- MainForm.cs/NewTabPage.cs: thêm InvokeRequired guard cho handler đổi theme.
+- MainForm.cs: dọn subscription ThemeManager/SystemEvents cả trong Cleanup (an toàn khi đóng).
+- MainForm.cs: harden context menu WebView2 (dispose/deferral an toàn nếu BeginInvoke/Show lỗi).
+
+KIỂM TRA:
+- dotnet build win-x64 Release: OK (0 error, warning MSB3277 cũ).
+- dotnet test logic: 94/94 pass.
+- Đã publish lại dist/portable và đóng gói lại /home/lenhung55056/ecobrowse-updated.zip.
+
+[2026-12-08] Dọn file gây nhầm (theo yêu cầu)
+
+XÓA:
+- dist/EcoBrowse.exe (bản framework-dependent 1.2MB, dễ bị chạy nhầm gây lỗi).
+- dist/EcoBrowse.Core.pdb, dist/Microsoft.Web.WebView2.*.xml, dist/WebView2Loader.dll, dist/SHA256SUMS.txt, dist/EcoBrowse-portable-win-x64.zip cũ.
+
+GIỮ:
+- dist/portable/EcoBrowse.exe (bản self-contained mới).
+
+GHI CHÚ:
+- Đã đóng gói lại /home/lenhung55056/ecobrowse-updated.zip (chỉ còn 1 exe portable).
+
+[2026-12-08] Phần 6 Giai đoạn 2 (bảo mật & quyền riêng tư) - code trên Linux
+
+ĐÃ LÀM:
+- UI xin quyền theo site: prompt Yes/No cho quyền nhạy cảm (HTTPS), clipboard-read giữ mặc định an toàn.
+- Lưu quyết định permission theo site vào settings (SitePermissions) + menu xoá quyết định.
+- Cảnh báo tải file nguy hiểm (.exe/.bat/.ps1/...).
+- Bắt lỗi chứng chỉ (ServerCertificateErrorDetected) và hiển thị cảnh báo chi tiết, cho chọn tiếp tục/chặn.
+- Chặn external protocol lạ; mailto/tel chỉ mở sau khi người dùng xác nhận.
+- Tuỳ chọn clear-on-exit (xoá cache/cookies/history/storage best-effort khi thoát).
+- Audit extension permission: hiển thị tóm tắt permissions từ manifest.json trong Extension Manager.
+- Thêm menu "Riêng tư & bảo mật".
+
+SỬA:
+- src/EcoBrowse.Core/Settings/AppSettings.cs
+- src/EcoBrowse.App/UI/MainForm.cs
+- src/EcoBrowse.App/UI/ExtensionManagerForm.cs
+- plan.md
+
+CHƯA LÀM:
+- DNS-over-HTTPS tuỳ chọn trực tiếp (API WebView2 đang dùng chưa lộ cấu hình DoH; cần kiểm tra runtime/API mới trên Windows).
+- Chưa smoke test UI thật trên Windows.
+
+KIỂM TRA:
+- dotnet build win-x64 Release: OK (0 error, warning MSB3277 cũ).
+- dotnet test logic: 94/94 pass.
+
+GHI CHÚ HẠ TẦNG:
+- Đã chuyển /home/lenhung55056/.dotnet sang /tmp/dotnet-ecobrowse (symlink) để lấy dung lượng /home.
+
+[2026-12-09] Phase 3 — Năng suất (các tính năng cốt lõi)
+
+ĐÃ LÀM:
+- eco://settings: trang cài đặt native (WinForms, không WebView2) với các mục:
+  * Giao diện: chế độ Sáng/Tối/Hệ thống
+  * Riêng tư & Bảo mật: hỏi quyền, nhớ quyết định, cảnh báo file nguy hiểm, clear-on-exit, adblock, strict tracking, HTTPS-only
+  * Hiệu năng & RAM: MaxLiveViews, MemoryBudgetMB, IdleLowMemory, DeepSleep, AutoShrink
+  * Tìm kiếm: công cụ tìm kiếm mặc định, gợi ý tìm kiếm
+  * Tải xuống: hỏi vị trí lưu
+  * Nâng cao: mở thư mục dữ liệu, mở settings JSON, xoá dữ liệu
+  * Giới thiệu: phiên bản, engine, GitHub
+- Bookmarks: Bookmark/BookmarkFolder model, BookmarkStore (JSON), BookmarksBar (dưới omnibox), BookmarksPage (eco://bookmarks), Ctrl+D, nút sao toolbar
+- History: HistoryEntry, HistoryStore (JSON), HistoryPage (eco://history), ghi nhận mỗi truy cập thành công
+- Search engine keyword: `g` (Google), `ddg` (DuckDuckGo), `b` (Bing), `sp` (Startpage), `bs` (Brave Search) — nhập "g từ khóa" trong omnibox
+- Tab search Ctrl+Shift+A: TabSearchForm, tìm và chuyển tab nhanh
+- Icon mới: 7 kích thước ICO (16,24,32,48,64,128,256), PNG 32-bit RGBA, master 1024x1024
+
+FILE MỚI:
+- src/EcoBrowse.Core/Bookmarks/Bookmark.cs, BookmarkStore.cs
+- src/EcoBrowse.Core/History/HistoryEntry.cs, HistoryStore.cs
+- src/EcoBrowse.Core/Navigation/SearchEngine.cs, SearchEngineResolver.cs
+- src/EcoBrowse.App/UI/SettingsPage.cs, BookmarksBar.cs, BookmarksPage.cs, HistoryPage.cs, TabSearchForm.cs
+- src/EcoBrowse.App/UI/Glyph.cs (thêm GlyphKind.Star)
+
+FILE SỬA:
+- src/EcoBrowse.Core/Navigation/InternalPages.cs (thêm eco://settings, bookmarks, history, downloads, extensions, passwords)
+- src/EcoBrowse.Core/Navigation/UrlNormalizer.cs (hỗ trợ eco:// internal pages, search engine keyword)
+- src/EcoBrowse.Core/Settings/AppSettings.cs (thêm SearchSuggestions, AskDownloadLocation, SearchEngines)
+- src/EcoBrowse.App/UI/MainForm.cs (kết nối các trang nội bộ, bookmark, history, tab search)
+- src/EcoBrowse.App/UI/Glyph.cs (thêm vẽ sao)
+- assets/EcoBrowse.ico (icon mới), assets/ecobrowse-icon-1024.png (master)
+
+KIỂM TRA:
+- Build win-x64 Release: OK (0 error)
+- Test logic: 94/94 pass
+- Chưa smoke test UI trên Windows (Linux headless)

@@ -253,7 +253,7 @@ internal static class Program
         Check("url.newtab-case", UrlNormalizer.Normalize("ECO://NEWTAB", search, home) == InternalPages.NewTab);
         Check("url.newtab-spaces", UrlNormalizer.Normalize("  eco://newtab  ", search, home) == InternalPages.NewTab);
         Check("url.newtab-empty-home", UrlNormalizer.Normalize("", search, InternalPages.NewTab) == InternalPages.NewTab);
-        Check("url.newtab-other-eco", UrlNormalizer.Normalize("eco://settings", search, home).StartsWith(search));
+        Check("url.newtab-other-eco", UrlNormalizer.Normalize("eco://settings", search, home) == InternalPages.Settings);
         Check("internal.newtab", InternalPages.IsNewTab(InternalPages.NewTab));
         Check("internal.not-web", !InternalPages.IsNewTab("https://example.com/"));
         Check("internal.not-null", !InternalPages.IsNewTab(null));

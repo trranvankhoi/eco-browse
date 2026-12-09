@@ -12,6 +12,7 @@ public sealed class Tab
     public List<string> History { get; } = new();
     public int HistoryIndex { get; set; } = -1;
     public bool IsSuspended { get; set; } = true;
+    public bool IsPinned { get; set; }
     public double ScrollY { get; set; }
 
     public bool CanGoBack => HistoryIndex > 0;
@@ -69,6 +70,7 @@ public sealed class SessionTab
     public string Title { get; set; } = "";
     public List<string> History { get; set; } = new();
     public int HistoryIndex { get; set; }
+    public bool IsPinned { get; set; }
 }
 
 public sealed class Session
@@ -145,7 +147,52 @@ public sealed class TabManager
         if (oldIndex == newIndex) return;
         _tabs.RemoveAt(oldIndex);
         _tabs.Insert(newIndex, tab);
+        NormalizePinnedOrder();
         RaiseChanged();
+    }
+
+    public void SetPinned(Tab tab, bool pinned)
+    {
+        if (!_tabs.Contains(tab)) return;
+        if (tab.IsPinned == pinned) return;
+        tab.IsPinned = pinned;
+        NormalizePinnedOrder();
+        RaiseChanged();
+    }
+
+    public void CloseOthers(Tab keep)
+    {
+        for (var i = _tabs.Count - 1; i >= 0; i--)
+        {
+            var t = _tabs[i];
+            if (ReferenceEquals(t, keep) || t.IsPinned) continue;
+            _tabs.RemoveAt(i);
+        }
+        if (!_tabs.Contains(keep)) _tabs.Add(keep);
+        if (Active is null || !_tabs.Contains(Active)) Active = keep;
+        NormalizePinnedOrder();
+        RaiseChanged();
+    }
+
+    public void CloseToRight(Tab from)
+    {
+        var index = _tabs.IndexOf(from);
+        if (index < 0) return;
+        for (var i = _tabs.Count - 1; i > index; i--)
+        {
+            if (_tabs[i].IsPinned) continue;
+            _tabs.RemoveAt(i);
+        }
+        if (Active is not null && !_tabs.Contains(Active)) Active = from;
+        RaiseChanged();
+    }
+
+    public void NormalizePinnedOrder()
+    {
+        var stable = _tabs.OrderByDescending(t => t.IsPinned).ToList();
+        if (stable.SequenceEqual(_tabs)) return;
+        _tabs.Clear();
+        _tabs.AddRange(stable);
     }
 
     private void TrimExcessTabs(Tab keep)
@@ -169,7 +216,8 @@ public sealed class TabManager
                 Url = tab.Url,
                 Title = tab.Title,
                 History = new List<string>(tab.History),
-                HistoryIndex = tab.HistoryIndex
+                HistoryIndex = tab.HistoryIndex,
+                IsPinned = tab.IsPinned
             });
         }
         return session;
@@ -182,11 +230,17 @@ public sealed class TabManager
         {
             foreach (var st in session.Tabs)
             {
-                var tab = new Tab { Url = st.Url, Title = string.IsNullOrEmpty(st.Title) ? st.Url : st.Title };
+                var tab = new Tab
+                {
+                    Url = st.Url,
+                    Title = string.IsNullOrEmpty(st.Title) ? st.Url : st.Title,
+                    IsPinned = st.IsPinned
+                };
                 tab.History.AddRange(st.History.Count > 0 ? st.History : new[] { st.Url });
                 tab.HistoryIndex = Math.Clamp(st.HistoryIndex, 0, tab.History.Count - 1);
                 manager._tabs.Add(tab);
             }
+            manager.NormalizePinnedOrder();
 
             manager.Active = manager._tabs[Math.Clamp(session.ActiveIndex, 0, manager._tabs.Count - 1)];
         }

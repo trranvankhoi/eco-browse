@@ -22,7 +22,7 @@ internal sealed class NewTabPage : Control
         new("Zalo", "https://chat.zalo.me/", Color.FromArgb(0, 104, 255), "Z")
     };
 
-    private static readonly Color Brand = Color.FromArgb(30, 142, 62);
+    private static Color Brand => Theme.NewTabAccent;
 
     private readonly TextBox _search;
     private readonly Font _wordmarkFont = new("Segoe UI", 22f, FontStyle.Bold, GraphicsUnit.Point);
@@ -77,10 +77,33 @@ internal sealed class NewTabPage : Control
         };
 
         Controls.Add(_search);
+
+        ThemeManager.Changed += OnThemeChanged;
+    }
+
+    private void OnThemeChanged()
+    {
+        if (IsDisposed) return;
+        if (InvokeRequired)
+        {
+            try { BeginInvoke(new Action(OnThemeChanged)); } catch { }
+            return;
+        }
+        BackColor = Theme.Bg;
+        _search.BackColor = _searchFocused ? Theme.InputFocus : Theme.Input;
+        _search.ForeColor = Theme.Text;
+        Invalidate();
     }
 
     public event Action<string>? SearchRequested;
     public event Action<string>? ShortcutRequested;
+
+    public void ClearSearch()
+    {
+        _search.Text = string.Empty;
+        _searchFocused = false;
+        Invalidate();
+    }
 
     public void FocusSearch()
     {
@@ -114,6 +137,7 @@ internal sealed class NewTabPage : Control
 
     private void LayoutContent()
     {
+        if (_search is null) return;
         _scale = Math.Max(1f, DeviceDpi / 96f);
         var layout = ComputeLayout();
         _searchRect = layout.Search;
@@ -377,6 +401,7 @@ internal sealed class NewTabPage : Control
     {
         if (disposing)
         {
+            ThemeManager.Changed -= OnThemeChanged;
             _wordmarkFont.Dispose();
             _taglineFont.Dispose();
             _searchFont.Dispose();

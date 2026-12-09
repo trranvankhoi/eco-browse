@@ -30,7 +30,6 @@ internal sealed class Omnibox : Control
                  ControlStyles.ResizeRedraw, true);
 
         BackColor = Theme.Toolbar;
-        Height = 34;
         Margin = new Padding(8, 7, 8, 7);
         Cursor = Cursors.IBeam;
         AccessibleName = "Thanh địa chỉ";
@@ -53,6 +52,8 @@ internal sealed class Omnibox : Control
         _input.TextChanged += (_, _) => OnTextChanged(EventArgs.Empty);
 
         Controls.Add(_input);
+        Height = 34;
+        LayoutInput();
     }
 
     public event Action<string>? Submitted;
@@ -96,6 +97,7 @@ internal sealed class Omnibox : Control
 
     private void LayoutInput()
     {
+        if (_input is null) return;
         var left = 34;
         var top = Math.Max(0, (Height - _input.Height) / 2);
         _input.SetBounds(left, top, Math.Max(20, Width - left - 12), _input.Height);
@@ -109,7 +111,7 @@ internal sealed class Omnibox : Control
         using (var background = new SolidBrush(Theme.Toolbar))
             g.FillRectangle(background, ClientRectangle);
 
-        var focused = _input.Focused;
+        var focused = _input?.Focused == true;
         var rect = new RectangleF(1, 1, Width - 2, Height - 2);
         using var path = Theme.RoundedRect(rect, rect.Height / 2f);
 
@@ -144,7 +146,10 @@ internal sealed class Omnibox : Control
 
     private void ApplyFocusVisual()
     {
+        if (_input is null) return;
+        BackColor = Theme.Toolbar;
         _input.BackColor = _input.Focused ? Theme.InputFocus : Theme.Input;
+        _input.ForeColor = Theme.Text;
         Invalidate();
     }
 

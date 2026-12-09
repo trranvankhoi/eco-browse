@@ -45,6 +45,44 @@ Mục tiêu không phải thay thế Chrome/Edge về tính năng, mà là:
 
 ## 2. Hiện trạng dự án
 
+### Phase 3 — Năng suất (đã implement phần lớn)
+
+| Việc | Trạng thái |
+|---|---|
+| `eco://settings` | ✅ Đã làm — UI cài đặt đầy đủ (giao diện, riêng tư, hiệu năng, tìm kiếm, tải xuống, bảo trì) |
+| `eco://newtab` | ✅ Đã có từ trước |
+| Bookmarks + bookmarks bar | ✅ Đã làm — JSON store, bar dưới omnibox, trang quản lý, Ctrl+D, nút sao toolbar |
+| History page | ✅ Đã làm — JSON store, trang xem lịch sử, ghi nhận mỗi truy cập |
+| Multi-window session | ✅ Đã có — lưu session khi đóng, khôi phục khi mở |
+| Download manager | ✅ Đã có — tracker cơ bản, có thể nâng cấp sau |
+| Search engine keyword | ✅ Đã làm — `g`, `ddg`, `b`, `sp`, `bs` + dropdown trong settings |
+| Tab search `Ctrl+Shift+A` | ✅ Đã làm — form tìm và chuyển tab |
+| Screenshot / QR share | ⏳ Chưa làm |
+| Print | ⏳ Chưa làm |
+
+### Phase 4 — Adblock & extension
+
+| Việc | Trạng thái |
+|---|---|
+| Per-site adblock toggle | ⏳ Chưa làm (có toggle toàn cục) |
+| Cosmetic filtering | ⏳ Chưa làm |
+| Import blocklist từ file | ✅ Đã có (HostBlockList.LoadFile) |
+| Extension manager nâng cao | ⏳ Chưa làm (có cơ bản) |
+| Userscript manager UI | ⏳ Chưa làm (có UserscriptIndex) |
+| Extension updater | ⏳ Chưa làm |
+
+### Phase 5 — Phân phối & phát hành
+
+| Việc | Trạng thái |
+|---|---|
+| App icon + metadata | ✅ Đã làm — icon mới 7 kích thước (16→256), master 1024 |
+| Installer per-user | ⏳ Chưa làm |
+| Portable mode thật | ✅ Đã có (self-contained, settings cạnh exe) |
+| Ký số code signing | ⏳ Chưa làm (cần chứng chỉ) |
+| CI/CD GitHub Actions | ✅ Đã có |
+| Release notes + checksum | ⏳ Chưa làm |
+| “Check for updates” thủ công | ✅ Đã có (UpdateChecker/UpdateManager)
+
 | Hạng mục | Trạng thái |
 |---|---|
 | Nền tảng | .NET 8, WinForms, WebView2 1.0.4370.26 |
@@ -167,6 +205,7 @@ Các việc dưới đây **nên làm trước khi thêm tính năng mới**, v�
 - [x] Tạo Git repository + commit baseline.
 - [x] Tạo GitHub Actions build/test/publish (nếu dùng GitHub).
 - [x] Viết CHANGELOG cho 1.0.0 → 1.1.0.
+- [x] Triển khai kiểm tra cập nhật qua mạng + thông báo (manual + auto khi khởi động, xác thực SHA256, không chạy ngầm).
 
 > Ba việc đầu cần Windows thật; môi trường phát triển hiện tại là Linux headless.
 
@@ -200,18 +239,18 @@ Thời lượng là ước lượng cho **một người**, chưa tính thời g
 | Zoom indicator | Biết trang đang zoom bao nhiêu |
 | Context menu bổ sung | Mở link tab mới, tìm selection |
 
-### Giai đoạn 2 — Bảo mật & quyền riêng tư (2–4 ngày)
+### Giai đoạn 2 — Bảo mật & quyền riêng tư (2–4 ngày) — ĐANG/ĐÃ LÀM CODE (2026-12-08)
 
-| Việc | Giá trị | Rủi ro |
+| Việc | Trạng thái | Ghi chú |
 |---|---|---|
-| UI xin quyền theo site | Chủ động thay vì Deny tất cả | Trung bình |
-| Lưu quyết định permission | Không hỏi lại | Thấp |
-| Cảnh báo tải file nguy hiểm | Giảm malware | Thấp |
-| Trang lỗi chứng chỉ rõ ràng | Người dùng hiểu rủi ro | Thấp |
-| Chặn external protocol lạ | Tránh mở app ngoài ý muốn | Thấp |
-| Clear-on-exit tuỳ chọn | Riêng tư hơn | Thấp |
-| Audit extension permission | Minh bạch quyền extension | Trung bình |
-| DNS-over-HTTPS tuỳ chọn | Chống nghe lén DNS | Trung bình |
+| UI xin quyền theo site | Đã làm (code) | Hỏi Yes/No cho quyền nhạy cảm HTTPS; clipboard-read giữ mặc định an toàn |
+| Lưu quyết định permission | Đã làm (code) | Lưu trong `ecobrowse.json` (`SitePermissions`) + menu xoá |
+| Cảnh báo tải file nguy hiểm | Đã làm (code) | Cảnh báo với `.exe/.bat/.ps1/...` |
+| Trang lỗi chứng chỉ rõ ràng | Đã làm (code) | Bắt `ServerCertificateErrorDetected`, hiển thị chi tiết + chọn tiếp/chặn |
+| Chặn external protocol lạ | Đã làm (code) | Chỉ cho `mailto/tel` sau khi hỏi; chặn scheme lạ |
+| Clear-on-exit tuỳ chọn | Đã làm (code) | Tuỳ chọn menu; xoá cache/cookies/history/storage best-effort khi thoát |
+| Audit extension permission | Đã làm (code) | Hiện tóm tắt permission từ `manifest.json` trong Extension Manager |
+| DNS-over-HTTPS tuỳ chọn | Chưa làm trực tiếp | WebView2 API hiện dùng không lộ tuỳ chọn DoH; app hiển thị ghi chú dùng theo hệ thống/Edge |
 
 ### Giai đoạn 3 — Năng suất (5–8 ngày)
 

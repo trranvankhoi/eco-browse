@@ -47,15 +47,64 @@ public sealed class AppSettings
     /// <summary>Chromium Strict tracking prevention (blocks more cross-site tracking).</summary>
     public bool StrictTrackingPrevention { get; set; } = true;
 
+    /// <summary>Ask before allowing sensitive permissions (camera/mic/location/etc.).</summary>
+    public bool AskSitePermissions { get; set; } = true;
+
+    /// <summary>Remember per-site permission decisions in settings.</summary>
+    public bool RememberSitePermissions { get; set; } = true;
+
+    /// <summary>Show a warning for potentially dangerous downloads (.exe/.bat/...).</summary>
+    public bool WarnDangerousDownloads { get; set; } = true;
+
+    /// <summary>Clear browsing data on exit (cookies/cache/history/storage). Off by default.</summary>
+    public bool ClearDataOnExit { get; set; } = false;
+
+    /// <summary>UI theme: System, Light or Dark.</summary>
+    public string ThemeMode { get; set; } = "System";
+
     public string SearchUrl { get; set; } = "https://duckduckgo.com/?q=";
+
+    /// <summary>Search engines with keyword shortcuts.</summary>
+    public List<SearchEngine> SearchEngines { get; set; } = new()
+    {
+        new SearchEngine { Name = "DuckDuckGo", Keyword = "ddg", UrlTemplate = "https://duckduckgo.com/?q={0}", IsDefault = true },
+        new SearchEngine { Name = "Google", Keyword = "g", UrlTemplate = "https://www.google.com/search?q={0}" },
+        new SearchEngine { Name = "Bing", Keyword = "b", UrlTemplate = "https://www.bing.com/search?q={0}" },
+        new SearchEngine { Name = "Startpage", Keyword = "sp", UrlTemplate = "https://www.startpage.com/sp/search?q={0}" },
+        new SearchEngine { Name = "Brave Search", Keyword = "bs", UrlTemplate = "https://search.brave.com/search?q={0}" },
+    };
 
     /// <summary>Page opened on startup and in new tabs. The default is the built-in page.</summary>
     public string HomePage { get; set; } = InternalPages.NewTab;
+
+    /// <summary>Show search suggestions while typing in address bar.</summary>
+    public bool SearchSuggestions { get; set; } = false;
+
+    /// <summary>Ask where to save each download instead of using default folder.</summary>
+    public bool AskDownloadLocation { get; set; } = false;
 
     [JsonIgnore]
     public bool IsPrivate { get; set; } = false;
 
     public List<ExtensionSetting> Extensions { get; set; } = new();
+
+    /// <summary>Saved per-site permission decisions. Key: "origin|Kind". Value: allow/deny.</summary>
+    public Dictionary<string, string> SitePermissions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Tự kiểm tra cập nhật khi khởi động (mặc định tắt, tôn trọng "không auto-update ngầm").</summary>
+    public bool AutoUpdateEnabled { get; set; } = false;
+
+    /// <summary>URL manifest JSON dùng để kiểm tra phiên bản mới.</summary>
+    public string UpdateCheckUrl { get; set; } = "https://api.github.com/repos/ecobrowse/ecobrowse/releases/latest";
+
+    /// <summary>Kênh cập nhật: stable | beta | dev.</summary>
+    public string UpdateChannel { get; set; } = "stable";
+
+    /// <summary>Phiên bản đã chọn bỏ qua (không thông báo lại cho đến khi có bản mới hơn).</summary>
+    public string IgnoredVersion { get; set; } = "";
+
+    /// <summary>Lần kiểm tra cập nhật gần nhất (UTC).</summary>
+    public DateTime LastUpdateCheckUtc { get; set; }
 
     public void Normalize()
     {
@@ -67,7 +116,16 @@ public sealed class AppSettings
 
         if (string.IsNullOrWhiteSpace(SearchUrl)) SearchUrl = "https://duckduckgo.com/?q=";
         if (string.IsNullOrWhiteSpace(HomePage)) HomePage = InternalPages.NewTab;
+        ThemeMode = NormalizeThemeMode(ThemeMode);
         Extensions ??= new List<ExtensionSetting>();
+        SitePermissions ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    }
+
+    public static string NormalizeThemeMode(string? mode)
+    {
+        if (string.Equals(mode, "Light", StringComparison.OrdinalIgnoreCase)) return "Light";
+        if (string.Equals(mode, "Dark", StringComparison.OrdinalIgnoreCase)) return "Dark";
+        return "System";
     }
 
     /// <summary>

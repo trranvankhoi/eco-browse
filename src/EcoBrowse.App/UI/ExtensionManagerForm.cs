@@ -45,10 +45,11 @@ internal sealed class ExtensionManagerForm : Form
             BorderStyle = BorderStyle.None,
             HideSelection = false
         };
-        _list.Columns.Add("Tên", 250);
-        _list.Columns.Add("ID", 210);
-        _list.Columns.Add("Bật", 60);
-        _list.Columns.Add("Thư mục", 320);
+        _list.Columns.Add("Tên", 240);
+        _list.Columns.Add("ID", 200);
+        _list.Columns.Add("Bật", 50);
+        _list.Columns.Add("Quyền (manifest)", 220);
+        _list.Columns.Add("Thư mục", 300);
         _list.DoubleClick += (_, _) => OpenPopup();
 
         _status = new Label
@@ -130,6 +131,32 @@ internal sealed class ExtensionManagerForm : Form
         }
     }
 
+    private static string ReadPermissionSummary(string folderPath)
+    {
+        try
+        {
+            var manifest = Path.Combine(folderPath ?? "", "manifest.json");
+            if (!File.Exists(manifest)) return "(không đọc được)";
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(manifest));
+            if (!doc.RootElement.TryGetProperty("permissions", out var perms) || perms.ValueKind != System.Text.Json.JsonValueKind.Array)
+                return "(không khai báo)";
+            var list = new List<string>();
+            foreach (var p in perms.EnumerateArray())
+            {
+                if (p.ValueKind == System.Text.Json.JsonValueKind.String)
+                {
+                    var v = p.GetString();
+                    if (!string.IsNullOrWhiteSpace(v)) list.Add(v);
+                }
+                if (list.Count >= 4) break;
+            }
+            if (list.Count == 0) return "(không khai báo)";
+            var more = perms.GetArrayLength() > list.Count ? ", …" : "";
+            return string.Join(", ", list) + more;
+        }
+        catch { return "(không đọc được)"; }
+    }
+
     private void RefreshList()
     {
         _list.BeginUpdate();
@@ -141,6 +168,7 @@ internal sealed class ExtensionManagerForm : Form
                 var row = new ListViewItem(item.Name) { Tag = item };
                 row.SubItems.Add(item.Id);
                 row.SubItems.Add(item.Enabled ? "Có" : "Không");
+                row.SubItems.Add(ReadPermissionSummary(item.FolderPath));
                 row.SubItems.Add(item.FolderPath);
                 if (!item.Enabled) row.ForeColor = Theme.Muted;
                 _list.Items.Add(row);

@@ -5,11 +5,15 @@ using System.Text.Json;
 using EcoBrowse.Core;
 using EcoBrowse.Core.AdBlock;
 using EcoBrowse.Core.Extensions;
+using EcoBrowse.Core.Passwords;
+using EcoBrowse.Core.Bookmarks;
+using EcoBrowse.Core.History;
 using EcoBrowse.Core.Memory;
 using EcoBrowse.Core.Navigation;
 using EcoBrowse.Core.Settings;
 using EcoBrowse.Core.Tabs;
 using Microsoft.Web.WebView2.Core;
+using EcoBrowse.Core.Update;
 
 namespace EcoBrowse.UI;
 
@@ -25,6 +29,14 @@ public sealed class MainForm : Form
     private readonly List<string> _closedUrls = new();
     private UserscriptIndex _userscripts;
 
+    // Cập nhật
+    private UpdateChecker? _updateChecker;
+    private UpdateManager? _updateManager;
+    private UpdateInfo? _pendingUpdate;
+    private string? _updateDownloadPath;
+    private bool _updateChecking;
+    private readonly string _currentExe;
+
     private BrowserEnvironment? _browserEnvironment;
     private WebViewPool? _pool;
     private ExtensionManager? _extensions;
@@ -34,6 +46,7 @@ public sealed class MainForm : Form
     private readonly Omnibox _address = new();
     private readonly Panel _viewport = new();
     private readonly NewTabPage _newTabPage = new();
+    private SettingsPage _settingsPage;
     private readonly Label _statusLabel;
     private readonly Label _metricsLabel;
     private readonly FlatToolButton _backButton;
@@ -43,6 +56,16 @@ public sealed class MainForm : Form
     private readonly FlatToolButton _dataSaverButton;
     private readonly FlatToolButton _extensionButton;
     private readonly FlatToolButton _menuButton;
+    private BookmarkStore _bookmarkStore;
+    private BookmarksBar _bookmarksBar;
+    private BookmarksPage _bookmarksPage;
+    private HistoryStore _historyStore;
+    private HistoryPage _historyPage;
+    private FlatToolButton _bookmarkButton;
+    private readonly Panel _findBar;
+    private readonly TextBox _findBox;
+    private readonly Label _findStatus;
+    private readonly Label _zoomLabel;
     private readonly ToolTip _toolTip = new();
     private readonly System.Windows.Forms.Timer _governorTimer = new() { Interval = 3000 };
 
@@ -60,6 +83,19 @@ public sealed class MainForm : Form
         _benchTabs = benchTabs;
         _blocker = new AdBlocker(HostBlockList.LoadFile(AppPaths.BlockListFile), settings.AdBlockEnabled);
         _userscripts = UserscriptIndex.Load(AppPaths.UserscriptsDir);
+        _settingsPage = new SettingsPage(_settings, SaveSettings);
+        _bookmarkStore = new BookmarkStore(Path.Combine(AppPaths.DataDir, "Bookmarks", "bookmarks.json"));
+        _bookmarksBar = new BookmarksBar(_bookmarkStore, url => _ = NavigateAsync(url));
+        _bookmarksPage = new BookmarksPage(_bookmarkStore, url => _ = NavigateAsync(url));
+
+        _updateChecker = new UpdateChecker(_settings.UpdateCheckUrl);
+        _updateManager = new UpdateManager();
+        _updateManager.DownloadProgressChanged += OnUpdateDownloadProgress;
+        _updateManager.DownloadCompleted += OnUpdateDownloadCompleted;
+        _updateManager.DownloadFailed += OnUpdateDownloadFailed;
+
+        _currentExe = Process.GetCurrentProcess().MainModule?.FileName
+                      ?? AppContext.BaseDirectory;
 
         Text = inPrivate ? "EcoBrowse — Riêng tư" : "EcoBrowse";
         Theme.StyleForm(this);
@@ -106,15 +142,76 @@ public sealed class MainForm : Form
             Text = ""
         };
 
+        _zoomLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleRight,
+            ForeColor = Theme.Accent,
+            Font = Theme.UiSmall,
+            AutoSize = true,
+            Visible = false,
+            Cursor = Cursors.Hand,
+            Padding = new Padding(0, 0, 8, 0),
+            Text = "100%"
+        };
+        _zoomLabel.Click += (_, _) => SetZoom(1.0);
+        _toolTip.SetToolTip(_zoomLabel, "Bấm để đặt lại zoom 100%");
+
+        _findBar = new Panel
+        {
+            Dock = DockStyle.Top,
+            Height = 40,
+            Visible = false,
+            BackColor = Theme.Toolbar,
+            Padding = new Padding(8, 6, 8, 6)
+        };
+        _findBox = new TextBox
+        {
+            Width = 280,
+            BorderStyle = BorderStyle.FixedSingle,
+            BackColor = Theme.Input,
+            ForeColor = Theme.Text,
+            Font = Theme.Ui
+        };
+        var findNext = new Button { Text = "Tiếp", Width = 60, Height = 26 };
+        var findPrev = new Button { Text = "Trước", Width = 64, Height = 26 };
+        var findClose = new Button { Text = "Đóng", Width = 60, Height = 26 };
+        _findStatus = new Label { AutoSize = true, ForeColor = Theme.Muted, Padding = new Padding(8, 6, 0, 0), Text = "" };
+        foreach (var b in new[] { findNext, findPrev, findClose }) Theme.StyleButton(b);
+        findNext.Click += (_, _) => _ = RunFindAsync(false);
+        findPrev.Click += (_, _) => _ = RunFindAsync(true);
+        findClose.Click += (_, _) => HideFindBar();
+        _findBox.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; _ = RunFindAsync(e.Shift); }
+            else if (e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; HideFindBar(); }
+        };
+        var findFlow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false, BackColor = Theme.Toolbar };
+        findFlow.Controls.AddRange(new Control[] { _findBox, findNext, findPrev, findClose, _findStatus });
+        _findBar.Controls.Add(findFlow);
+
         BuildLayout();
         WireEvents();
         LoadSession(startUrl);
         UpdateChrome();
         _adblockButton.Checked = _settings.AdBlockEnabled;
         _dataSaverButton.Checked = _settings.DataSaver;
+        UpdateZoomIndicator();
 
         _shortcutFilter = new ShortcutFilter(this);
         Application.AddMessageFilter(_shortcutFilter);
+
+        ThemeManager.Changed += ApplyTheme;
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnSystemPreferenceChanged;
+        // Unsubscribed in Cleanup() too; this is a safety net.
+        FormClosed += (_, _) =>
+        {
+            try { ThemeManager.Changed -= ApplyTheme; } catch { }
+            try { Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged; } catch { }
+        };
+
+        if (_settings.AutoUpdateEnabled)
+            _ = CheckForUpdatesAsync(manual: false);
     }
 
     private FlatToolButton MakeButton(GlyphKind glyph, string tooltip, bool toggle = false)
@@ -143,11 +240,19 @@ public sealed class MainForm : Form
         _viewport.Dock = DockStyle.Fill;
         _viewport.BackColor = Theme.Bg;
         _viewport.Margin = new Padding(0);
+        _viewport.Controls.Add(_settingsPage);
+        _viewport.Controls.Add(_bookmarksPage);
+        _viewport.Controls.Add(_historyPage);
         _viewport.Controls.Add(_newTabPage);
+
+        // Find bar overlays top of viewport area by sitting in row 2 container.
+        var center = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0), BackColor = Theme.Bg };
+        center.Controls.Add(_viewport);
+        center.Controls.Add(_findBar);
 
         root.Controls.Add(_tabStrip, 0, 0);
         root.Controls.Add(BuildToolbar(), 0, 1);
-        root.Controls.Add(_viewport, 0, 2);
+        root.Controls.Add(center, 0, 2);
         root.Controls.Add(BuildStatusBar(), 0, 3);
 
         Controls.Add(root);
@@ -211,10 +316,14 @@ public sealed class MainForm : Form
             Padding = new Padding(10, 0, 10, 0),
             Margin = new Padding(0)
         };
+        status.ColumnCount = 3;
+        status.ColumnStyles.Clear();
         status.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         status.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        status.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         status.Controls.Add(_statusLabel, 0, 0);
-        status.Controls.Add(_metricsLabel, 1, 0);
+        status.Controls.Add(_zoomLabel, 1, 0);
+        status.Controls.Add(_metricsLabel, 2, 0);
         status.Paint += (_, e) =>
         {
             using var pen = new Pen(Theme.Border);
@@ -232,13 +341,26 @@ public sealed class MainForm : Form
         };
         _tabStrip.TabCloseRequested += id => _ = CloseTabAsync(_tabs.Find(id));
         _tabStrip.NewTabRequested += () => _ = OpenTabAsync(_settings.HomePage);
+        _tabStrip.TabReordered += (id, index) =>
+        {
+            var tab = _tabs.Find(id);
+            if (tab is not null) _tabs.MoveTo(tab, index);
+        };
+        _tabStrip.TabContextMenuRequested += (id, screenPoint) =>
+        {
+            var tab = _tabs.Find(id);
+            if (tab is not null) ShowTabContextMenu(tab, screenPoint);
+        };
 
         _newTabPage.SearchRequested += text => _ = NavigateAsync(text);
         _newTabPage.ShortcutRequested += url => _ = NavigateAsync(url);
 
+        _settingsPage.SearchRequested += text => _ = NavigateAsync(text);
+
         _backButton.Click += (_, _) => GoBack();
         _forwardButton.Click += (_, _) => GoForward();
         _reloadButton.Click += (_, _) => Reload();
+        _bookmarkButton.Click += (_, _) => ToggleBookmark();
         _adblockButton.Click += (_, _) => ToggleAdBlock();
         _dataSaverButton.Click += (_, _) => ToggleDataSaver();
         _extensionButton.Click += (_, _) => _ = ShowExtensionsMenuAsync();
@@ -272,7 +394,7 @@ public sealed class MainForm : Form
 
     private void LoadSession(string? startUrl)
     {
-        var fallback = UrlNormalizer.Normalize(startUrl, _settings.SearchUrl, _settings.HomePage, _settings.HttpsOnly);
+        var fallback = UrlNormalizer.Normalize(startUrl, _settings.SearchUrl, _settings.HomePage, _settings.HttpsOnly, _settings.SearchEngines);
 
         if (_inPrivate)
         {
@@ -437,8 +559,15 @@ public sealed class MainForm : Form
         webView.HistoryChanged += (_, _) => UpdateNavButtons();
         webView.NavigationCompleted += async (_, e) => await HandleNavigationCompletedAsync(entry, e);
         webView.NewWindowRequested += (_, e) => HandleNewWindow(e);
+        webView.ContextMenuRequested += (_, e) => HandleContextMenuRequested(webView, e);
+        webView.StatusBarTextChanged += (_, _) =>
+        {
+            if (ReferenceEquals(entry.Tab, _tabs.Active))
+                ShowHoverUrl(webView.StatusBarText);
+        };
         webView.DOMContentLoaded += async (_, _) => await RunUserscriptsAsync(entry);
         webView.ProcessFailed += (_, e) => HandleProcessFailed(entry, e);
+        webView.ServerCertificateErrorDetected += (_, e) => HandleCertificateError(e);
         webView.DownloadStarting += (_, e) => HandleDownloadStarting(e);
         webView.PermissionRequested += (_, e) => HandlePermissionRequest(e);
 
@@ -472,7 +601,40 @@ public sealed class MainForm : Form
     {
         try
         {
-            if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var target) || !IsAllowedScheme(e.Uri))
+            if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var target))
+            {
+                e.Cancel = true;
+                SetStatus("Đã chặn liên kết không hợp lệ: " + e.Uri);
+                return;
+            }
+
+            if (IsExternalProtocol(target))
+            {
+                e.Cancel = true;
+                if (e.IsUserInitiated)
+                {
+                    var result = MessageBox.Show(this,
+                        "Trang web muốn mở ứng dụng bên ngoài:\n" + e.Uri + "\n\nCho phép mở không?",
+                        "Mở ứng dụng ngoài — EcoBrowse",
+                        MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                    if (result == DialogResult.Yes)
+                    {
+                        try { _ = Process.Start(new ProcessStartInfo(e.Uri) { UseShellExecute = true }); }
+                        catch (Exception ex) { Log.Warn("External protocol: " + ex.Message); SetStatus("Không mở được liên kết ngoài."); }
+                    }
+                    else
+                    {
+                        SetStatus("Đã chặn mở ứng dụng ngoài.");
+                    }
+                }
+                else
+                {
+                    SetStatus("Đã chặn liên kết mở ứng dụng ngoài: " + e.Uri);
+                }
+                return;
+            }
+
+            if (!IsAllowedScheme(e.Uri))
             {
                 e.Cancel = true;
                 SetStatus("Đã chặn giao thức không an toàn: " + e.Uri);
@@ -533,6 +695,10 @@ public sealed class MainForm : Form
     private static bool IsRemote(Uri uri) =>
         uri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
         uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsExternalProtocol(Uri uri) =>
+        uri.Scheme.Equals("mailto", StringComparison.OrdinalIgnoreCase) ||
+        uri.Scheme.Equals("tel", StringComparison.OrdinalIgnoreCase);
 
     private void HandleSourceChanged(ViewEntry entry)
     {
@@ -613,6 +779,10 @@ public sealed class MainForm : Form
             if (!string.IsNullOrWhiteSpace(entry.WebView.DocumentTitle))
                 entry.Tab.Title = entry.WebView.DocumentTitle;
 
+            // Record in global history (skip internal pages).
+            if (!InternalPages.IsInternal(url))
+                _historyStore.RecordVisit(url, entry.Tab.Title);
+
             if (ReferenceEquals(entry.Tab, _tabs.Active)) SetAddress(url);
             UpdateChrome();
 
@@ -644,13 +814,133 @@ public sealed class MainForm : Form
                 return;
             }
 
-            if (string.IsNullOrWhiteSpace(e.Uri) || !IsAllowedScheme(e.Uri)) return;
+            if (string.IsNullOrWhiteSpace(e.Uri))
+            {
+                SetStatus("Đã chặn liên kết trống.");
+                return;
+            }
+
+            if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) && IsExternalProtocol(uri))
+            {
+                var result = MessageBox.Show(this,
+                    "Trang web muốn mở ứng dụng bên ngoài:\n" + e.Uri + "\n\nCho phép mở không?",
+                    "Mở ứng dụng ngoài — EcoBrowse",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                if (result == DialogResult.Yes)
+                {
+                    try { _ = Process.Start(new ProcessStartInfo(e.Uri) { UseShellExecute = true }); }
+                    catch (Exception ex) { Log.Warn("External protocol: " + ex.Message); SetStatus("Không mở được liên kết ngoài."); }
+                }
+                else
+                {
+                    SetStatus("Đã chặn mở ứng dụng ngoài.");
+                }
+                return;
+            }
+
+            if (!IsAllowedScheme(e.Uri))
+            {
+                SetStatus("Đã chặn liên kết/giao thức không an toàn: " + e.Uri);
+                return;
+            }
+
             _ = OpenTabAsync(e.Uri);
         }
         catch (Exception ex)
         {
             Log.Warn("NewWindowRequested: " + ex.Message);
         }
+    }
+
+    private void HandleContextMenuRequested(CoreWebView2 webView, CoreWebView2ContextMenuRequestedEventArgs e)
+    {
+        // Replace default menu with a small custom one (Vietnamese, useful actions).
+        CoreWebView2Deferral? deferral = null;
+        try
+        {
+            deferral = e.GetDeferral();
+            var menu = new ContextMenuStrip();
+            Theme.StyleMenu(menu);
+
+            var link = e.ContextMenuTarget?.LinkUri ?? "";
+            var selection = e.ContextMenuTarget?.SelectionText ?? "";
+            var src = e.ContextMenuTarget?.HasSourceUri == true ? (e.ContextMenuTarget.SourceUri ?? "") : "";
+            var isImage = e.ContextMenuTarget?.Kind == CoreWebView2ContextMenuTargetKind.Image;
+            var hasLink = !string.IsNullOrWhiteSpace(link);
+            var hasSelection = !string.IsNullOrWhiteSpace(selection);
+            var pageUrl = webView.Source;
+
+            if (hasLink)
+            {
+                menu.Items.Add("Mở liên kết trong tab mới", null, (_, _) => _ = OpenTabAsync(link));
+                menu.Items.Add("Sao chép liên kết", null, (_, _) => TryCopy(link));
+            }
+            if (isImage && !string.IsNullOrWhiteSpace(src))
+            {
+                if (hasLink) menu.Items.Add(new ToolStripSeparator());
+                menu.Items.Add("Mở ảnh trong tab mới", null, (_, _) => _ = OpenTabAsync(src));
+                menu.Items.Add("Sao chép địa chỉ ảnh", null, (_, _) => TryCopy(src));
+            }
+            if (hasSelection)
+            {
+                if (menu.Items.Count > 0) menu.Items.Add(new ToolStripSeparator());
+                menu.Items.Add("Sao chép", null, (_, _) => TryCopy(selection));
+                var q = selection.Length > 200 ? selection[..200] : selection;
+                var searchUrl = _settings.SearchUrl + Uri.EscapeDataString(q);
+                menu.Items.Add("Tìm \"" + TrimForMenu(q) + "\"", null, (_, _) => _ = OpenTabAsync(searchUrl));
+            }
+            if (!hasLink && !hasSelection && !isImage)
+            {
+                menu.Items.Add("Quay lại", null, (_, _) => GoBack()).Enabled = webView.CanGoBack;
+                menu.Items.Add("Tiến", null, (_, _) => GoForward()).Enabled = webView.CanGoForward;
+                menu.Items.Add("Tải lại", null, (_, _) => Reload());
+                menu.Items.Add(new ToolStripSeparator());
+                menu.Items.Add("Lưu trang...", null, async (_, _) => { try { await webView.ShowSaveAsUIAsync(); } catch { } });
+            }
+
+            if (menu.Items.Count > 0) menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Chọn tất cả", null, async (_, _) => { try { await webView.ExecuteScriptAsync("document.execCommand('selectAll')"); } catch { } });
+            menu.Items.Add("Xem mã nguồn trang", null, (_, _) => _ = OpenTabAsync("view-source:" + pageUrl));
+            menu.Items.Add("Kiểm tra (DevTools)", null, (_, _) => OpenDevTools());
+
+            var d = deferral;
+            deferral = null;
+            menu.Closed += (_, _) =>
+            {
+                try { d.Complete(); } catch { }
+                try { BeginInvoke(new Action(menu.Dispose)); } catch { try { menu.Dispose(); } catch { } }
+            };
+            e.Handled = true;
+            try
+            {
+                BeginInvoke(new Action(() =>
+                {
+                    try { menu.Show(Cursor.Position); }
+                    catch { try { d.Complete(); } catch { } try { menu.Dispose(); } catch { } }
+                }));
+            }
+            catch
+            {
+                try { d.Complete(); } catch { }
+                try { menu.Dispose(); } catch { }
+            }
+        }
+        catch (Exception ex)
+        {
+            try { deferral?.Complete(); } catch { }
+            Log.Warn("ContextMenuRequested: " + ex.Message);
+        }
+    }
+
+    private static void TryCopy(string? text)
+    {
+        try { if (!string.IsNullOrEmpty(text)) Clipboard.SetText(text); } catch { }
+    }
+
+    private static string TrimForMenu(string text)
+    {
+        text = text.Replace("\r", " ").Replace("\n", " ").Trim();
+        return text.Length > 28 ? text[..28] + "…" : text;
     }
 
     private async Task RunUserscriptsAsync(ViewEntry entry)
@@ -673,6 +963,58 @@ public sealed class MainForm : Form
         catch (Exception ex)
         {
             Log.Warn("Userscript pass: " + ex.Message);
+        }
+    }
+
+    private void HandleCertificateError(CoreWebView2ServerCertificateErrorDetectedEventArgs e)
+    {
+        CoreWebView2Deferral? deferral = null;
+        try
+        {
+            deferral = e.GetDeferral();
+            var d = deferral;
+            deferral = null;
+            BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    var uri = Uri.TryCreate(e.RequestUri, UriKind.Absolute, out var u) ? u : null;
+                    var host = uri?.Host ?? e.RequestUri;
+                    var msg =
+                        $"Chứng chỉ bảo mật của trang này có vấn đề.\n\n" +
+                        $"Trang: {host}\n" +
+                        $"Lỗi: {e.ErrorStatus}\n" +
+                        $"Chứng chỉ: {e.ServerCertificate.Subject}\n" +
+                        $"Cấp bởi: {e.ServerCertificate.Issuer}\n" +
+                        $"Hiệu lực: {e.ServerCertificate.ValidFrom} - {e.ServerCertificate.ValidTo}\n\n" +
+                        $"Nếu tiếp tục, dữ liệu có thể bị nghe lén hoặc giả mạo.\n" +
+                        $"Chỉ tiếp tục khi bạn hiểu rủi ro.";
+
+                    var result = MessageBox.Show(this, msg, "Cảnh báo chứng chỉ — EcoBrowse",
+                        MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+
+                    e.Action = result == DialogResult.Yes
+                        ? CoreWebView2ServerCertificateErrorAction.AlwaysAllow
+                        : CoreWebView2ServerCertificateErrorAction.Cancel;
+                    if (result != DialogResult.Yes)
+                        SetStatus("Đã chặn kết nối do lỗi chứng chỉ: " + host);
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn("Certificate error handling: " + ex.Message);
+                    try { e.Action = CoreWebView2ServerCertificateErrorAction.Cancel; } catch { }
+                }
+                finally
+                {
+                    try { d.Complete(); } catch { }
+                }
+            }));
+        }
+        catch (Exception ex)
+        {
+            try { deferral?.Complete(); } catch { }
+            Log.Warn("ServerCertificateErrorDetected: " + ex.Message);
+            try { e.Action = CoreWebView2ServerCertificateErrorAction.Cancel; } catch { }
         }
     }
 
@@ -700,6 +1042,18 @@ public sealed class MainForm : Form
         }
     }
 
+    private static readonly HashSet<string> DangerousExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".exe",".msi",".msix",".msixbundle",".bat",".cmd",".com",".scr",".ps1",".psm1",".vbs",".vbe",".js",".jse",
+        ".wsf",".wsh",".hta",".reg",".inf",".lnk",".iso",".img",".cab",".jar",".dll",".sys",".gadget",".application"
+    };
+
+    private static bool IsDangerousDownload(string path)
+    {
+        var ext = Path.GetExtension(path);
+        return !string.IsNullOrEmpty(ext) && DangerousExtensions.Contains(ext);
+    }
+
     private void HandleDownloadStarting(CoreWebView2DownloadStartingEventArgs e)
     {
         try
@@ -707,6 +1061,20 @@ public sealed class MainForm : Form
             var suggested = Path.GetFileName(e.ResultFilePath);
             if (string.IsNullOrWhiteSpace(suggested)) suggested = "download";
             suggested = SanitizeFileName(suggested);
+
+            if (_settings.WarnDangerousDownloads && IsDangerousDownload(suggested))
+            {
+                var result = MessageBox.Show(this,
+                    "Tệp này có thể nguy hiểm:\n" + suggested + "\n\nChỉ mở nếu bạn tin nguồn tải. Vẫn tải xuống?",
+                    "Cảnh báo tải xuống — EcoBrowse",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                if (result != DialogResult.Yes)
+                {
+                    e.Cancel = true;
+                    SetStatus("Đã huỷ tải xuống: " + suggested);
+                    return;
+                }
+            }
 
             e.ResultFilePath = UniquePath(Path.Combine(AppPaths.DownloadsDir, suggested));
 
@@ -724,33 +1092,111 @@ public sealed class MainForm : Form
         }
     }
 
+    private static string PermissionLabel(CoreWebView2PermissionKind kind) => kind switch
+    {
+        CoreWebView2PermissionKind.Microphone => "micro",
+        CoreWebView2PermissionKind.Camera => "camera",
+        CoreWebView2PermissionKind.Geolocation => "vị trí",
+        CoreWebView2PermissionKind.Notifications => "thông báo",
+        CoreWebView2PermissionKind.ClipboardRead => "đọc clipboard",
+        CoreWebView2PermissionKind.LocalFonts => "phông chữ cục bộ",
+        CoreWebView2PermissionKind.MidiSystemExclusiveMessages => "MIDI",
+        CoreWebView2PermissionKind.WindowManagement => "quản lý cửa sổ",
+        CoreWebView2PermissionKind.FileReadWrite => "đọc/ghi tệp",
+        CoreWebView2PermissionKind.Autoplay => "tự phát",
+        _ => kind.ToString()
+    };
+
+    private static string PermissionKey(string origin, CoreWebView2PermissionKind kind) => origin + "|" + kind;
+
+    private bool TryGetSavedPermission(string origin, CoreWebView2PermissionKind kind, out CoreWebView2PermissionState state)
+    {
+        state = CoreWebView2PermissionState.Default;
+        if (!_settings.RememberSitePermissions) return false;
+        if (_settings.SitePermissions.TryGetValue(PermissionKey(origin, kind), out var value))
+        {
+            if (string.Equals(value, "allow", StringComparison.OrdinalIgnoreCase)) { state = CoreWebView2PermissionState.Allow; return true; }
+            if (string.Equals(value, "deny", StringComparison.OrdinalIgnoreCase)) { state = CoreWebView2PermissionState.Deny; return true; }
+        }
+        return false;
+    }
+
+    private void SavePermissionDecision(string origin, CoreWebView2PermissionKind kind, bool allow)
+    {
+        if (!_settings.RememberSitePermissions) return;
+        _settings.SitePermissions[PermissionKey(origin, kind)] = allow ? "allow" : "deny";
+        SaveSettings();
+    }
+
     private void HandlePermissionRequest(CoreWebView2PermissionRequestedEventArgs e)
     {
         try
         {
-            var secure = Uri.TryCreate(e.Uri, UriKind.Absolute, out var origin) &&
-                         origin.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+            var secure = Uri.TryCreate(e.Uri, UriKind.Absolute, out var originUri) &&
+                         originUri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+            var origin = originUri is null ? e.Uri : originUri.GetLeftPart(UriPartial.Authority);
 
-            // Clipboard read is the only permission we allow, and only for a real user
-            // gesture on an HTTPS origin. Everything else is denied by default.
-            e.State = e.PermissionKind switch
+            // Clipboard read: keep the old safe default (HTTPS + user gesture) unless user explicitly saved.
+            if (e.PermissionKind == CoreWebView2PermissionKind.ClipboardRead)
             {
-                CoreWebView2PermissionKind.ClipboardRead when secure && e.IsUserInitiated
-                    => CoreWebView2PermissionState.Allow,
-                _ => CoreWebView2PermissionState.Deny
-            };
+                if (TryGetSavedPermission(origin, e.PermissionKind, out var saved))
+                {
+                    e.State = saved;
+                    return;
+                }
+                e.State = (secure && e.IsUserInitiated) ? CoreWebView2PermissionState.Allow : CoreWebView2PermissionState.Deny;
+                return;
+            }
+
+            // Sensitive permissions: deny insecure origins by default.
+            if (!secure)
+            {
+                e.State = CoreWebView2PermissionState.Deny;
+                return;
+            }
+
+            if (TryGetSavedPermission(origin, e.PermissionKind, out var savedDecision))
+            {
+                e.State = savedDecision;
+                return;
+            }
+
+            if (!_settings.AskSitePermissions)
+            {
+                e.State = CoreWebView2PermissionState.Deny;
+                return;
+            }
+
+            var deferral = e.GetDeferral();
+            BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    var label = PermissionLabel(e.PermissionKind);
+                    var msg = "Trang này muốn truy cập " + label + ":\n" + origin + "\n\nCho phép không?";
+                    var result = MessageBox.Show(this, msg, "Yêu cầu quyền — EcoBrowse",
+                        MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+
+                    var allow = result == DialogResult.Yes;
+                    e.State = allow ? CoreWebView2PermissionState.Allow : CoreWebView2PermissionState.Deny;
+                    SavePermissionDecision(origin, e.PermissionKind, allow);
+                    SetStatus(allow ? $"Đã cho phép {label} cho {origin}." : $"Đã từ chối {label} cho {origin}.");
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn("Permission prompt: " + ex.Message);
+                    try { e.State = CoreWebView2PermissionState.Deny; } catch { }
+                }
+                finally
+                {
+                    try { deferral.Complete(); } catch { }
+                }
+            }));
         }
         catch (Exception ex)
         {
             Log.Warn("PermissionRequested: " + ex.Message);
-            try
-            {
-                e.State = CoreWebView2PermissionState.Deny;
-            }
-            catch
-            {
-                // ignore
-            }
+            try { e.State = CoreWebView2PermissionState.Deny; } catch { }
         }
     }
 
@@ -876,6 +1322,9 @@ public sealed class MainForm : Form
             if (_pool is null) return;
 
             _newTabPage.Visible = false;
+            _settingsPage.Visible = false;
+            _bookmarksPage.Visible = false;
+            _historyPage.Visible = false;
 
             var view = await _pool.ActivateAsync(tab, tab.ScrollY);
 
@@ -895,6 +1344,7 @@ public sealed class MainForm : Form
             }
 
             SetAddress(tab.Url);
+            UpdateBookmarkButton(tab);
             UpdateChrome();
         }
         catch (Exception ex)
@@ -932,6 +1382,117 @@ public sealed class MainForm : Form
         UpdateChrome();
     }
 
+    private void ShowSettingsPage(Tab tab)
+    {
+        _tabs.Activate(tab);
+
+        if (_pool?.Active is ViewEntry active)
+        {
+            try { active.Controller.IsVisible = false; }
+            catch (Exception ex) { Log.Warn("Hiding view for settings: " + ex.Message); }
+        }
+
+        _settingsPage.Visible = true;
+        _settingsPage.BringToFront();
+
+        SetAddress(InternalPages.Settings);
+        UpdateChrome();
+    }
+
+    private void OpenInternalPage(string internalPage)
+    {
+        var tab = _tabs.Active;
+        if (tab is null)
+        {
+            _ = OpenTabAsync(internalPage);
+            return;
+        }
+        _ = NavigateAsync(internalPage);
+    }
+
+    private void ShowHistoryPage(Tab tab)
+    {
+        _tabs.Activate(tab);
+
+        if (_pool?.Active is ViewEntry active)
+        {
+            try { active.Controller.IsVisible = false; }
+            catch (Exception ex) { Log.Warn("Hiding view for history: " + ex.Message); }
+        }
+
+        _historyPage.Visible = true;
+        _historyPage.BringToFront();
+
+        SetAddress(InternalPages.History);
+        UpdateChrome();
+    }
+
+    private async Task ShowTabSearchAsync()
+    {
+        using var dlg = new TabSearchForm(_tabs, id =>
+        {
+            var tab = _tabs.Find(id);
+            if (tab is not null) _ = ActivateTabAsync(tab);
+        });
+        dlg.ShowDialog(this);
+    }
+
+    private void ShowBookmarksPage(Tab tab)
+    {
+        _tabs.Activate(tab);
+
+        if (_pool?.Active is ViewEntry active)
+        {
+            try { active.Controller.IsVisible = false; }
+            catch (Exception ex) { Log.Warn("Hiding view for bookmarks: " + ex.Message); }
+        }
+
+        _bookmarksPage.Visible = true;
+        _bookmarksPage.BringToFront();
+
+        SetAddress(InternalPages.Bookmarks);
+        UpdateChrome();
+    }
+
+    private void ToggleBookmark()
+    {
+        var tab = _tabs.Active;
+        if (tab is null) return;
+        if (InternalPages.IsInternal(tab.Url)) return;
+
+        var existing = _bookmarkStore.FindBookmarkByUrl(tab.Url);
+        if (existing is not null)
+        {
+            _bookmarkStore.RemoveBookmark(existing.Id);
+            _bookmarkButton.Checked = false;
+            SetStatus("Đã xoá bookmark: " + tab.Title);
+        }
+        else
+        {
+            _bookmarkStore.AddBookmark(new Bookmark
+            {
+                Title = string.IsNullOrWhiteSpace(tab.Title) ? tab.Url : tab.Title,
+                Url = tab.Url,
+                Position = _bookmarkStore.GetTopLevelBookmarks().Count
+            });
+            _bookmarkButton.Checked = true;
+            SetStatus("Đã thêm bookmark: " + tab.Title);
+        }
+        _bookmarksBar.Invalidate();
+    }
+
+    private void UpdateBookmarkButton(Tab tab)
+    {
+        if (tab is null || InternalPages.IsInternal(tab.Url))
+        {
+            _bookmarkButton.Checked = false;
+            _bookmarkButton.Enabled = false;
+            return;
+        }
+        _bookmarkButton.Enabled = true;
+        _bookmarkButton.Checked = _bookmarkStore.FindBookmarkByUrl(tab.Url) is not null;
+    }
+
     /// <summary>The live view, but only when it belongs to the tab that is actually shown.</summary>
     private ViewEntry? LiveActive =>
         _pool?.Active is ViewEntry view && ReferenceEquals(view.Tab, _tabs.Active) ? view : null;
@@ -960,7 +1521,7 @@ public sealed class MainForm : Form
             if (victim is not null) await CloseTabAsync(victim);
         }
 
-        var normalized = UrlNormalizer.Normalize(url, _settings.SearchUrl, _settings.HomePage, _settings.HttpsOnly);
+        var normalized = UrlNormalizer.Normalize(url, _settings.SearchUrl, _settings.HomePage, _settings.HttpsOnly, _settings.SearchEngines);
         var tab = _tabs.Open(normalized);
         UpdateTabStrip();
 
@@ -969,7 +1530,7 @@ public sealed class MainForm : Form
 
     private async Task NavigateAsync(string input)
     {
-        var url = UrlNormalizer.Normalize(input, _settings.SearchUrl, _settings.HomePage, _settings.HttpsOnly);
+        var url = UrlNormalizer.Normalize(input, _settings.SearchUrl, _settings.HomePage, _settings.HttpsOnly, _settings.SearchEngines);
         var tab = _tabs.Active;
         if (tab is null)
         {
@@ -979,25 +1540,17 @@ public sealed class MainForm : Form
 
         try
         {
-            if (InternalPages.IsNewTab(url))
+            if (InternalPages.IsInternal(url))
             {
-                if (!InternalPages.IsNewTab(tab.Url))
+                if (!InternalPages.IsNewTab(tab.Url) && !url.StartsWith("eco://", StringComparison.OrdinalIgnoreCase))
                 {
-                    // Leaving a web page for the built-in page: remember its scroll
-                    // position, then drop the live view instead of loading the
-                    // internal address into Chromium.
+                    // Leaving a web page for a built-in page: remember scroll, drop live view.
                     if (LiveActive is ViewEntry current) await CaptureScrollAsync(current);
 
                     if (_pool?.Find(tab.Id) is ViewEntry view)
                     {
-                        try
-                        {
-                            await _pool.EvictAsync(view);
-                        }
-                        catch (Exception ex)
-                        {
-                            Log.Warn("Evict for new tab: " + ex.Message);
-                        }
+                        try { await _pool.EvictAsync(view); }
+                        catch (Exception ex) { Log.Warn("Evict for internal page: " + ex.Message); }
                     }
 
                     tab.History.Clear();
@@ -1005,8 +1558,17 @@ public sealed class MainForm : Form
                     tab.Url = url;
                     tab.RecordNavigation(url);
                 }
+                else if (InternalPages.IsNewTab(tab.Url))
+                {
+                    // Already on an internal page; just update URL
+                    tab.Url = url;
+                }
 
-                ShowNewTabPage(tab);
+                if (InternalPages.IsNewTab(url)) ShowNewTabPage(tab);
+                else if (url.Equals(InternalPages.Settings, StringComparison.OrdinalIgnoreCase)) ShowSettingsPage(tab);
+                else if (url.Equals(InternalPages.Bookmarks, StringComparison.OrdinalIgnoreCase)) ShowBookmarksPage(tab);
+                else if (url.Equals(InternalPages.History, StringComparison.OrdinalIgnoreCase)) ShowHistoryPage(tab);
+                else { tab.Url = url; } // other internal pages (placeholder)
                 return;
             }
 
@@ -1039,6 +1601,11 @@ public sealed class MainForm : Form
     private async Task CloseTabAsync(Tab? tab)
     {
         if (tab is null) return;
+        if (tab.IsPinned)
+        {
+            SetStatus("Tab đã ghim — bỏ ghim trước khi đóng.");
+            return;
+        }
 
         var wasActive = ReferenceEquals(tab, _tabs.Active);
 
@@ -1141,6 +1708,15 @@ public sealed class MainForm : Form
         }
     }
 
+    private void UpdateZoomIndicator()
+    {
+        if (IsDisposed) return;
+        var pct = (int)Math.Round(_zoom * 100);
+        _zoomLabel.Text = pct + "%";
+        _zoomLabel.Visible = Math.Abs(_zoom - 1.0) > 0.01;
+        _zoomLabel.ForeColor = Theme.Accent;
+    }
+
     private void SetZoom(double factor)
     {
         _zoom = Math.Clamp(Math.Round(factor, 2), 0.5, 2.0);
@@ -1160,7 +1736,9 @@ public sealed class MainForm : Form
             }
         }
 
-        SetStatus($"Zoom: {_zoom * 100:0}%");
+        if (Math.Abs(_zoom - 1.0) > 0.01)
+            SetStatus($"Zoom: {_zoom * 100:0}%");
+        UpdateZoomIndicator();
     }
 
     private void ToggleFullscreen()
@@ -1189,21 +1767,63 @@ public sealed class MainForm : Form
         }
     }
 
-    private async Task FindAsync()
+    private void ShowFindBar()
     {
-        var query = Prompt.ShowText(this, "Tìm trong trang", "Nhập nội dung cần tìm:");
-        if (string.IsNullOrWhiteSpace(query)) return;
+        _findBar.Visible = true;
+        _findBar.BackColor = Theme.Toolbar;
+        _findBox.BackColor = Theme.Input;
+        _findBox.ForeColor = Theme.Text;
+        _findStatus.ForeColor = Theme.Muted;
+        _findBox.Focus();
+        _findBox.SelectAll();
+    }
+
+    private void HideFindBar()
+    {
+        _findBar.Visible = false;
+        _findStatus.Text = "";
+        // clear highlights
+        if (LiveActive is ViewEntry active)
+        {
+            try { _ = active.WebView.ExecuteScriptAsync("window.getSelection().removeAllRanges();"); } catch { }
+        }
+        FocusPage();
+    }
+
+    private async Task RunFindAsync(bool backwards)
+    {
+        var query = _findBox.Text;
+        if (string.IsNullOrEmpty(query))
+        {
+            _findStatus.Text = "";
+            return;
+        }
 
         try
         {
-            if (LiveActive is ViewEntry active)
-                await active.WebView.ExecuteScriptAsync(
-                    $"window.find({JsonSerializer.Serialize(query)}, false, false, true);");
+            if (LiveActive is not ViewEntry active)
+            {
+                _findStatus.Text = "Không có trang web.";
+                return;
+            }
+
+            var script = $"window.find({JsonSerializer.Serialize(query)}, false, {(backwards ? "true" : "false")}, true, false, true, false)";
+            var result = await active.WebView.ExecuteScriptAsync(script);
+            var found = string.Equals(result?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+            _findStatus.Text = found ? "" : "Không tìm thấy";
+            _findStatus.ForeColor = found ? Theme.Muted : Theme.Danger;
         }
         catch (Exception ex)
         {
+            _findStatus.Text = "Lỗi tìm kiếm";
             Log.Warn("Find: " + ex.Message);
         }
+    }
+
+    private Task FindAsync()
+    {
+        ShowFindBar();
+        return Task.CompletedTask;
     }
 
     private void FocusAddress()
@@ -1216,6 +1836,18 @@ public sealed class MainForm : Form
         if (_newTabPage.Visible)
         {
             _newTabPage.FocusSearch();
+            return;
+        }
+
+        if (_settingsPage.Visible)
+        {
+            _settingsPage.FocusSearch();
+            return;
+        }
+
+        if (_bookmarksPage.Visible)
+        {
+            _bookmarksPage.FocusSearch();
             return;
         }
 
@@ -1233,10 +1865,10 @@ public sealed class MainForm : Form
     {
         if (_address.IsEditing) return;
 
-        if (InternalPages.IsNewTab(url))
+        if (InternalPages.IsInternal(url))
         {
             _address.SetSecurityState(SecurityState.Internal);
-            _address.Text = "";
+            _address.Text = url.Equals(InternalPages.NewTab, StringComparison.OrdinalIgnoreCase) ? "" : url;
             return;
         }
 
@@ -1272,6 +1904,29 @@ public sealed class MainForm : Form
         _statusLabel.Text = text;
     }
 
+    private void ShowHoverUrl(string? url)
+    {
+        if (IsDisposed) return;
+        if (InvokeRequired)
+        {
+            BeginInvoke(new Action(() => ShowHoverUrl(url)));
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(url))
+        {
+            _statusLabel.Text = url;
+            _statusLabel.ForeColor = Theme.Muted;
+            return;
+        }
+
+        _statusLabel.ForeColor = Theme.Muted;
+        var onInternal = _newTabPage.Visible || _settingsPage.Visible || _bookmarksPage.Visible;
+        SetStatus(_pool is null && onInternal
+            ? "Trang mới — chưa tạo WebView2."
+            : "Sẵn sàng");
+    }
+
     private void UpdateChrome()
     {
         if (InvokeRequired)
@@ -1293,6 +1948,7 @@ public sealed class MainForm : Form
             string.IsNullOrWhiteSpace(t.Title) ? "Tab mới" : t.Title,
             activeId == t.Id,
             t.IsSuspended,
+            t.IsPinned,
             t.Url)));
     }
 
@@ -1376,6 +2032,188 @@ public sealed class MainForm : Form
         }
     }
 
+    private void ApplyTheme()
+    {
+        if (IsDisposed) return;
+        if (InvokeRequired)
+        {
+            try { BeginInvoke(new Action(ApplyTheme)); } catch { }
+            return;
+        }
+        BackColor = Theme.Bg;
+        _viewport.BackColor = Theme.Bg;
+        _statusLabel.ForeColor = Theme.Muted;
+        _metricsLabel.ForeColor = Theme.Muted;
+        _zoomLabel.ForeColor = Theme.Accent;
+        _findBar.BackColor = Theme.Toolbar;
+        _findBox.BackColor = Theme.Input;
+        _findBox.ForeColor = Theme.Text;
+        _findStatus.ForeColor = Theme.Muted;
+        _address.BackColor = Theme.Toolbar;
+        foreach (Control c in _findBar.Controls)
+        {
+            if (c is FlowLayoutPanel flp)
+            {
+                flp.BackColor = Theme.Toolbar;
+                foreach (Control b in flp.Controls)
+                    if (b is Button btn) Theme.StyleButton(btn);
+            }
+        }
+        // refresh omnibox colors
+        _address.Invalidate();
+        ApplyThemeToControls(Controls);
+        Invalidate(true);
+        UpdateChrome();
+        UpdateZoomIndicator();
+    }
+
+    private static void ApplyThemeToControls(Control.ControlCollection controls)
+    {
+        foreach (Control c in controls)
+        {
+            // Repaint status bar background (TableLayoutPanel built in BuildStatusBar)
+            if (c is TableLayoutPanel tlp && tlp.Padding.Left == 10 && tlp.Height == 26)
+                tlp.BackColor = Theme.StatusBg;
+            if (c.HasChildren) ApplyThemeToControls(c.Controls);
+        }
+    }
+
+    private void OnSystemPreferenceChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category == Microsoft.Win32.UserPreferenceCategory.General ||
+            e.Category == Microsoft.Win32.UserPreferenceCategory.VisualStyle)
+        {
+            if (IsHandleCreated) BeginInvoke(new Action(ThemeManager.RefreshIfSystem));
+        }
+    }
+
+    private void SetThemeMode(string mode)
+    {
+        _settings.ThemeMode = AppSettings.NormalizeThemeMode(mode);
+        SaveSettings();
+        ThemeManager.Apply(_settings.ThemeMode);
+    }
+
+    private void ToggleAskSitePermissions()
+    {
+        _settings.AskSitePermissions = !_settings.AskSitePermissions;
+        SaveSettings();
+        SetStatus(_settings.AskSitePermissions ? "Sẽ hỏi trước khi cấp quyền nhạy cảm." : "Sẽ từ chối quyền nhạy cảm theo mặc định.");
+    }
+
+    private void ToggleRememberSitePermissions()
+    {
+        _settings.RememberSitePermissions = !_settings.RememberSitePermissions;
+        SaveSettings();
+        SetStatus(_settings.RememberSitePermissions ? "Sẽ nhớ quyết định quyền theo site." : "Sẽ không nhớ quyết định quyền theo site.");
+    }
+
+    private void ToggleWarnDangerousDownloads()
+    {
+        _settings.WarnDangerousDownloads = !_settings.WarnDangerousDownloads;
+        SaveSettings();
+        SetStatus(_settings.WarnDangerousDownloads ? "Đã bật cảnh báo tải file nguy hiểm." : "Đã tắt cảnh báo tải file nguy hiểm.");
+    }
+
+    private void ToggleClearDataOnExit()
+    {
+        _settings.ClearDataOnExit = !_settings.ClearDataOnExit;
+        SaveSettings();
+        SetStatus(_settings.ClearDataOnExit ? "Sẽ xoá dữ liệu duyệt web khi thoát." : "Sẽ giữ dữ liệu duyệt web khi thoát.");
+    }
+
+    private void ToggleAutoUpdate()
+    {
+        _settings.AutoUpdateEnabled = !_settings.AutoUpdateEnabled;
+        SaveSettings();
+        SetStatus(_settings.AutoUpdateEnabled
+            ? "Đã bật kiểm tra cập nhật khi khởi động."
+            : "Đã tắt kiểm tra cập nhật khi khởi động.");
+    }
+
+    private void ClearSavedPermissions()
+    {
+        _settings.SitePermissions.Clear();
+        SaveSettings();
+        SetStatus("Đã xoá các quyết định quyền đã lưu.");
+    }
+
+    private void ShowTabContextMenu(Tab tab, Point screenPoint)
+    {
+        var menu = new ContextMenuStrip();
+        Theme.StyleMenu(menu);
+
+        void Add(string text, Action action, bool enabled = true)
+        {
+            var item = new ToolStripMenuItem(text) { Enabled = enabled };
+            item.Click += (_, _) => action();
+            menu.Items.Add(item);
+        }
+
+        Add(tab.IsPinned ? "Bỏ ghim tab" : "Ghim tab", () => _tabs.SetPinned(tab, !tab.IsPinned));
+        Add("Nhân bản tab", () => _ = OpenTabAsync(tab.Url));
+        menu.Items.Add(new ToolStripSeparator());
+        Add("Đóng tab", () => _ = CloseTabAsync(tab), !tab.IsPinned);
+        Add("Đóng các tab khác", () => CloseOtherTabs(tab));
+        Add("Đóng tab bên phải", () => CloseTabsToRight(tab));
+        menu.Items.Add(new ToolStripSeparator());
+        Add("Mở lại tab vừa đóng", ReopenClosedTab, _closedUrls.Count > 0);
+
+        menu.Closed += (_, _) => BeginInvoke(new Action(menu.Dispose));
+        menu.Show(screenPoint);
+    }
+
+    private void CloseOtherTabs(Tab keep)
+    {
+        _ = CloseOtherTabsAsync(keep);
+    }
+
+    private async Task CloseOtherTabsAsync(Tab keep)
+    {
+        var pool = _pool;
+        foreach (var t in _tabs.Tabs.Where(x => !ReferenceEquals(x, keep) && !x.IsPinned).ToList())
+        {
+            if (!string.IsNullOrWhiteSpace(t.Url)) _closedUrls.Add(t.Url);
+            if (pool is not null)
+            {
+                var view = pool.Find(t.Id);
+                if (view is not null)
+                {
+                    try { await pool.EvictAsync(view); } catch { }
+                }
+            }
+        }
+        _tabs.CloseOthers(keep);
+        if (_tabs.Active is not null) await ActivateTabAsync(_tabs.Active);
+        else UpdateChrome();
+    }
+
+    private void CloseTabsToRight(Tab from)
+    {
+        _ = CloseTabsToRightAsync(from);
+    }
+
+    private async Task CloseTabsToRightAsync(Tab from)
+    {
+        var list = _tabs.Tabs.ToList();
+        var index = list.IndexOf(from);
+        if (index < 0) return;
+        for (var i = list.Count - 1; i > index; i--)
+        {
+            var t = list[i];
+            if (t.IsPinned) continue;
+            if (!string.IsNullOrWhiteSpace(t.Url)) _closedUrls.Add(t.Url);
+            var view = _pool?.Find(t.Id);
+            if (view is not null)
+            {
+                try { await _pool.EvictAsync(view); } catch { }
+            }
+            _tabs.Close(t);
+        }
+        if (_tabs.Active is not null) await ActivateTabAsync(_tabs.Active);
+        else UpdateChrome();
+    }
+
     private void ShowMainMenu()
     {
         var menu = new ContextMenuStrip();
@@ -1421,16 +2259,53 @@ public sealed class MainForm : Form
 
         menu.Items.Add(liveMenu);
 
+        var themeMenu = new ToolStripMenuItem("Giao diện");
+        foreach (var (label, mode) in new[] { ("Theo hệ thống", "System"), ("Sáng", "Light"), ("Tối", "Dark") })
+        {
+            var value = mode;
+            var item = new ToolStripMenuItem(label)
+            {
+                Checked = string.Equals(_settings.ThemeMode, value, StringComparison.OrdinalIgnoreCase),
+                CheckOnClick = false
+            };
+            item.Click += (_, _) => SetThemeMode(value);
+            themeMenu.DropDownItems.Add(item);
+        }
+        menu.Items.Add(themeMenu);
+
+        var privacyMenu = new ToolStripMenuItem("Riêng tư & bảo mật");
+        void AddPrivacy(string text, Action action, bool check = false, bool isChecked = false)
+        {
+            var item = new ToolStripMenuItem(text) { Checked = check && isChecked };
+            item.Click += (_, _) => action();
+            privacyMenu.DropDownItems.Add(item);
+        }
+        AddPrivacy("Hỏi trước khi cấp quyền nhạy cảm", () => ToggleAskSitePermissions(), true, _settings.AskSitePermissions);
+        AddPrivacy("Nhớ quyết định quyền theo site", () => ToggleRememberSitePermissions(), true, _settings.RememberSitePermissions);
+        AddPrivacy("Cảnh báo tải file nguy hiểm", () => ToggleWarnDangerousDownloads(), true, _settings.WarnDangerousDownloads);
+        AddPrivacy("Xoá dữ liệu khi thoát (bật)", () => ToggleClearDataOnExit(), true, _settings.ClearDataOnExit);
+        privacyMenu.DropDownItems.Add(new ToolStripSeparator());
+        var clearPerm = new ToolStripMenuItem("Xoá quyết định quyền đã lưu");
+        clearPerm.Click += (_, _) => ClearSavedPermissions();
+        privacyMenu.DropDownItems.Add(clearPerm);
+        menu.Items.Add(privacyMenu);
+
         Separator();
+        Add("Cài đặt (eco://settings)", () => OpenInternalPage(InternalPages.Settings));
+        Add("Bookmark (eco://bookmarks)", () => OpenInternalPage(InternalPages.Bookmarks));
+        Add("Lịch sử (eco://history)", () => OpenInternalPage(InternalPages.History));
+        Add("Quản lý mật khẩu / Nhập CSV…", OpenPasswordManager);
         Add("Xoá dữ liệu duyệt web…", () => _ = WipeDataAsync());
         Add("Mở ecobrowse.json", OpenSettingsFile);
         Add("Mở thư mục dữ liệu", () => OpenPath(AppPaths.DataDir));
         Add("Mở thư mục userscript", () => OpenPath(AppPaths.UserscriptsDir));
         Separator();
+        Add("Kiểm tra cập nhật…", () => _ = CheckForUpdatesAsync(manual: true));
+        Add("Tự kiểm tra cập nhật khi khởi động", () => ToggleAutoUpdate(), check: true, isChecked: _settings.AutoUpdateEnabled);
         Add("Phím tắt & giới thiệu", ShowAbout);
         Add("Thoát", Close);
 
-        menu.Closed += (_, _) => menu.Dispose();
+        menu.Closed += (_, _) => BeginInvoke(new Action(menu.Dispose));
         menu.Show(_menuButton, new Point(0, _menuButton.Height));
     }
 
@@ -1479,7 +2354,7 @@ public sealed class MainForm : Form
             menu.Items.Add(new ToolStripMenuItem(ex.Message) { Enabled = false });
         }
 
-        menu.Closed += (_, _) => menu.Dispose();
+        menu.Closed += (_, _) => BeginInvoke(new Action(menu.Dispose));
         menu.Show(_extensionButton, new Point(0, _extensionButton.Height));
     }
 
@@ -1619,6 +2494,45 @@ public sealed class MainForm : Form
         }
     }
 
+    private PasswordStore? _passwordStore;
+
+    private PasswordStore GetPasswordStore()
+    {
+        _passwordStore ??= new PasswordStore(Path.Combine(AppPaths.DataDir, "Passwords", "passwords.json"));
+        return _passwordStore;
+    }
+
+    private void OpenPasswordManager()
+    {
+        using var form = new PasswordManagerForm(GetPasswordStore());
+        form.ShowDialog(this);
+    }
+
+    private void TryClearDataOnExit()
+    {
+        if (_inPrivate || !_settings.ClearDataOnExit) return;
+        try
+        {
+            // Clear session data in normal profile. Runs on exit; best effort.
+            var profileDir = AppPaths.ProfileDir;
+            // Remove common Chromium cache/storage folders but keep profile root settings.
+            foreach (var name in new[] { "Cache", "Code Cache", "GPUCache", "DawnCache", "Local Storage", "IndexedDB", "Session Storage", "Service Worker", "Network" })
+            {
+                var p = Path.Combine(profileDir, name);
+                if (Directory.Exists(p)) Directory.Delete(p, true);
+            }
+            foreach (var file in new[] { "History", "History-journal", "Cookies", "Cookies-journal", "Login Data", "Login Data-journal", "Web Data", "Web Data-journal" })
+            {
+                var p = Path.Combine(profileDir, file);
+                if (File.Exists(p)) File.Delete(p);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Clear-on-exit: " + ex.Message);
+        }
+    }
+
     private void OpenPrivateWindow()
     {
         // Give the private window its own settings object so two windows saving at the
@@ -1703,6 +2617,9 @@ public sealed class MainForm : Form
             case Keys.Control | Keys.F:
                 _ = FindAsync();
                 return true;
+            case Keys.Control | Keys.D:
+                ToggleBookmark();
+                return true;
             case Keys.Control | Keys.D0:
             case Keys.Control | Keys.NumPad0:
                 SetZoom(1.0);
@@ -1724,8 +2641,30 @@ public sealed class MainForm : Form
             case Keys.Escape:
                 // Let the address bar's own Esc handling cancel editing.
                 if (_address.IsEditing) return false;
+                if (_findBar.Visible)
+                {
+                    HideFindBar();
+                    return true;
+                }
                 // On the built-in page Esc clears the search field instead of "stop".
-                if (_newTabPage.Visible) return false;
+                if (_newTabPage.Visible)
+                {
+                    _newTabPage.ClearSearch();
+                    return true;
+                }
+                if (_settingsPage.Visible)
+                {
+                    _settingsPage.ClearSearch();
+                    return true;
+                }
+                if (_bookmarksPage.Visible)
+                {
+                    return true;
+                }
+                if (_historyPage.Visible)
+                {
+                    return true;
+                }
                 Stop();
                 return true;
             case Keys.Alt | Keys.Left:
@@ -1771,10 +2710,11 @@ public sealed class MainForm : Form
         if (string.IsNullOrWhiteSpace(uri)) return false;
         if (!Uri.TryCreate(uri, UriKind.Absolute, out var parsed)) return false;
 
+        // Allow only known-safe schemes inside the browser. External schemes
+        // (mailto/tel/...) are handled separately and never navigated by WebView2.
         return parsed.Scheme.ToLowerInvariant() switch
         {
-            "http" or "https" or "file" or "about" or "chrome-extension" or "edge"
-                or "blob" or "view-source" => true,
+            "http" or "https" or "file" or "about" or "chrome-extension" or "edge" or "view-source" or "blob" => true,
             _ => false
         };
     }
@@ -1804,6 +2744,148 @@ public sealed class MainForm : Form
         return Path.Combine(folder, $"{name} ({Guid.NewGuid():N}){extension}");
     }
 
+    // ------------------------------------------------------------------
+    // Cập nhật (tùy chọn, không chạy ngầm)
+    // ------------------------------------------------------------------
+
+    private async Task CheckForUpdatesAsync(bool manual = false)
+    {
+        if (_updateChecking || _updateChecker is null || _updateManager is null) return;
+
+        // Giới hạn kiểm tra tự động: không quá 1 lần/24 giờ.
+        if (!manual && _settings.LastUpdateCheckUtc > DateTime.UtcNow.AddHours(-24))
+            return;
+
+        _updateChecking = true;
+        try
+        {
+            if (manual) SetStatus("Đang kiểm tra cập nhật…");
+
+            var current = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "1.1.0";
+            var info = await _updateChecker.CheckForUpdateAsync(current, _settings.UpdateChannel);
+
+            _settings.LastUpdateCheckUtc = DateTime.UtcNow;
+            SaveSettings();
+
+            if (info is null)
+            {
+                if (manual)
+                    MessageBox.Show(this, "Bạn đang dùng phiên bản mới nhất.", "Cập nhật EcoBrowse",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            // Bỏ qua phiên bản đã chọn (không thông báo lại cho đến khi có bản mới hơn).
+            if (!string.IsNullOrWhiteSpace(_settings.IgnoredVersion) &&
+                !UpdateChecker.IsNewerThan(info.Version, _settings.IgnoredVersion))
+            {
+                return;
+            }
+
+            _pendingUpdate = info;
+            ShowUpdateNotification(info);
+        }
+        catch (Exception ex)
+        {
+            if (manual)
+                MessageBox.Show(this, "Không kiểm tra được cập nhật:\n" + ex.Message, "Cập nhật EcoBrowse",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            _updateChecking = false;
+        }
+    }
+
+    private void ShowUpdateNotification(UpdateInfo info)
+    {
+        var msg =
+            $"Có phiên bản mới: {info.Version}\n" +
+            (string.IsNullOrWhiteSpace(info.Name) ? "" : info.Name + "\n") +
+            "\n" +
+            (string.IsNullOrWhiteSpace(info.Body)
+                ? "(Không có ghi chú phát hành)"
+                : info.Body) +
+            "\n\nTải xuống và cập nhật ngay không?";
+
+        var result = MessageBox.Show(this, msg, "Cập nhật EcoBrowse",
+            MessageBoxButtons.YesNoCancel, MessageBoxIcon.Information,
+            MessageBoxDefaultButton.Button2);
+
+        if (result == DialogResult.Yes)
+        {
+            _ = DownloadAndApplyUpdateAsync(info);
+        }
+        else if (result == DialogResult.Cancel)
+        {
+            // Người dùng chọn "Hủy" → bỏ qua phiên bản này.
+            _settings.IgnoredVersion = info.Version;
+            SaveSettings();
+        }
+    }
+
+    private async Task DownloadAndApplyUpdateAsync(UpdateInfo info)
+    {
+        if (_updateManager is null) return;
+
+        using var dlg = new ProgressForm("Đang tải bản cập nhật…");
+
+        try
+        {
+            _updateManager.DownloadProgressChanged += (received, total) =>
+            {
+                dlg.Report(received, total);
+            };
+
+            await _updateManager.DownloadUpdateAsync(info);
+
+            dlg.Close();
+
+            if (!string.IsNullOrEmpty(_updateDownloadPath))
+            {
+                var result = MessageBox.Show(this,
+                    "Tải xuống thành công. Khởi động lại EcoBrowse để áp dụng cập nhật ngay không?",
+                    "Cập nhật EcoBrowse", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                    MessageBoxDefaultButton.Button1);
+                if (result == DialogResult.Yes)
+                {
+                    ApplyUpdate(_updateDownloadPath);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            try { dlg.Close(); } catch { }
+            MessageBox.Show(this, "Tải cập nhật thất bại:\n" + ex.Message, "Cập nhật EcoBrowse",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void OnUpdateDownloadProgress(long received, long total)
+    {
+        var percent = total > 0 ? (int)(received * 100 / total) : 0;
+        SetStatus($"Đang tải cập nhật: {percent}%");
+    }
+
+    private void OnUpdateDownloadCompleted(string path)
+    {
+        _updateDownloadPath = path;
+    }
+
+    private void OnUpdateDownloadFailed(string message)
+    {
+        MessageBox.Show(this, "Tải cập nhật thất bại:\n" + message, "Cập nhật EcoBrowse",
+            MessageBoxButtons.OK, MessageBoxIcon.Error);
+    }
+
+    private void ApplyUpdate(string newExePath)
+    {
+        if (_updateManager is null) return;
+
+        var batPath = _updateManager.PrepareApplyScript(newExePath);
+        _updateManager.ApplyAndExit(batPath, newExePath, _currentExe, Process.GetCurrentProcess().Id);
+    }
+
     private void Cleanup()
     {
         if (_closing) return;
@@ -1812,11 +2894,16 @@ public sealed class MainForm : Form
         try
         {
             Application.RemoveMessageFilter(_shortcutFilter);
+            ThemeManager.Changed -= ApplyTheme;
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
         }
         catch
         {
             // ignore
         }
+
+        // Best-effort clear-on-exit before profile disposal.
+        TryClearDataOnExit();
 
         try
         {
