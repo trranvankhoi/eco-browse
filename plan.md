@@ -318,14 +318,14 @@ Cột “Đề xuất” là ý kiến kỹ thuật, không phải quyết đị
 
 | ID | Tính năng | Giá trị | Công sức | Rủi ro | Đề xuất |
 |---|---|---|---|---|---|
-| P12 | Vertical tabs / tab groups | Nhiều tab gọn hơn | L | Trung bình | Cân nhắc |
-| P13 | Reader mode | Đọc bài sạch | M | Trung bình | Cân nhắc |
-| P14 | Screenshot + QR share + Print | Tiện chia sẻ | M | Thấp | Nên làm |
-| P15 | Adblock cosmetic + per-site | Chặn đẹp hơn | M–L | Trung bình | Nên làm |
-| P16 | Extension manager nâng cao | Quản lý tốt hơn | M | Trung bình | Nên làm |
-| P17 | DNS-over-HTTPS tuỳ chọn | Riêng tư hơn | S | Trung bình | Cân nhắc |
-| P18 | Custom title bar | Đẹp hơn | M | Cao (WinForms) | Không cần |
-| P19 | Media controls | Điều khiển nhạc/video | M | Trung bình | Cân nhắc |
+| P12 | Vertical tabs / tab groups | Nhiều tab gọn hơn | L | Trung bình | **Đã duyệt — chờ làm** |
+| P13 | Reader mode | Đọc bài sạch | M | Trung bình | **Đã duyệt — chờ làm** |
+| P14 | Screenshot + QR share + Print | Tiện chia sẻ | M | Thấp | **Đã duyệt — chờ làm** |
+| P15 | Adblock cosmetic + per-site | Chặn đẹp hơn | M–L | Trung bình | **Đã duyệt — chờ làm** |
+| P16 | Extension manager nâng cao | Quản lý tốt hơn | M | Trung bình | **Đã duyệt — chờ làm** |
+| P17 | DNS-over-HTTPS tuỳ chọn | Riêng tư hơn | S | Trung bình | **Đã duyệt — chờ làm** |
+| P18 | Custom title bar | Đẹp hơn | M | Cao (WinForms) | **Đã duyệt — chờ làm** |
+| P19 | Media controls | Điều khiển nhạc/video | M | Trung bình | **Đã duyệt — chờ làm** |
 | P20 | PWA install | Cài web app | L | Cao | Chưa nên |
 | P21 | Workspaces / profiles | Tách công việc | L | Cao | Chưa nên |
 
@@ -354,14 +354,14 @@ Cột “Đề xuất” là ý kiến kỹ thuật, không phải quyết đị
 - [x] P9 — Multi-window session (đã làm trước Phase 3)
 - [ ] P10 — Icon + installer
 - [ ] P11 — CI/CD + release
-- [ ] P12 — Vertical tabs / groups
-- [ ] P13 — Reader mode
-- [ ] P14 — Screenshot / QR / Print
-- [ ] P15 — Adblock nâng cao
-- [ ] P16 — Extension manager nâng cao
-- [ ] P17 — DNS-over-HTTPS
-- [ ] P18 — Custom title bar
-- [ ] P19 — Media controls
+- [x] P12 — Vertical tabs / tab groups (đã duyệt, chờ làm)
+- [x] P13 — Reader mode (đã duyệt, chờ làm)
+- [x] P14 — Screenshot + QR share + Print (đã duyệt, chờ làm)
+- [x] P15 — Adblock cosmetic + per-site (đã duyệt, chờ làm)
+- [x] P16 — Extension manager nâng cao (đã duyệt, chờ làm)
+- [x] P17 — DNS-over-HTTPS tuỳ chọn (đã duyệt, chờ làm)
+- [x] P18 — Custom title bar (đã duyệt, chờ làm)
+- [x] P19 — Media controls (đã duyệt, chờ làm)
 - [ ] P22–P27 — (mặc định **không** làm)
 
 ---
