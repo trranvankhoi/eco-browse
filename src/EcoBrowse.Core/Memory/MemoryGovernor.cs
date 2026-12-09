@@ -34,6 +34,7 @@ public sealed class MemoryGovernor
         var lowTarget = false;
         var deepSleep = false;
 
+        // Idle -> lower Chromium memory target quickly (30s default).
         if (!windowFocused && settings.IdleLowMemoryAfterSeconds > 0)
         {
             var idle = (nowUtc - lastActivityUtc).TotalSeconds;
@@ -44,18 +45,28 @@ public sealed class MemoryGovernor
             }
         }
 
+        // Over budget: shrink by 1 view each tick until back under budget.
         if (settings.AutoShrink && totalMemoryMB > settings.MemoryBudgetMB && liveViews > 1)
         {
             desired = Math.Max(1, liveViews - 1);
             lowTarget = true;
             reason = "over-budget";
         }
+        // Near budget: low target but keep views.
         else if (settings.AutoShrink && totalMemoryMB > settings.MemoryBudgetMB * 9 / 10)
         {
             lowTarget = true;
             reason = "near-budget";
         }
 
+        // Aggressive mode: force low target whenever backgrounded even if not idle.
+        if (settings.AggressiveMemoryMode && !windowFocused)
+        {
+            lowTarget = true;
+            if (reason == "ok") reason = "aggressive-bg";
+        }
+
+        // Deep sleep: window hidden long enough -> release every controller.
         if (!windowVisible &&
             settings.DeepSleepAfterMinutes > 0 &&
             (nowUtc - lastActivityUtc).TotalMinutes >= settings.DeepSleepAfterMinutes)

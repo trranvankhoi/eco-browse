@@ -4,6 +4,44 @@ Mọi thay đổi đáng chú ý của EcoBrowse được ghi ở đây.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
 phiên bản theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [1.4.0] — 2026-12-09
+
+### Tối ưu RAM / CPU (giảm tiêu thụ bộ nhớ)
+- `MaxLiveViews` mặc định: 5 → 3 (ít WebView sống hơn).
+- `MemoryBudgetMB` mặc định: 900 → 600 MB (ngụn sách RAM chặt hơn).
+- `IdleLowMemoryAfterSeconds` mặc định: 60 → 30s (Chromium hạ memory target sớm hơn).
+- `DeepSleepAfterMinutes` mặc định: 5 → 3p (đóng tất cả controller sớm hơn khi ẩn).
+- Thêm `AggressiveMemoryMode`: evict tất cả tab nền khi mất focus, giữ RAM thấp.
+- Thêm `CollectGcOnWake`: gọi `GC.Collect` sau khi tỉnh từ deep sleep.
+- `WebViewPool.EvictAllBackgroundAsync()`: đóng mọi tab nền, giữ tab active.
+- `MemoryGovernor`: chế độ aggressive-force low target khi backgrounded.
+- `MainForm`: governor timer 3s → 2s (phản ứng nhanh hơn); `GC.Collect` sau deep sleep.
+- `BrowserEnvironment`: thêm `--media-cache-size=10MB`, `--disable-dev-shm-usage` để giới hạn cache & shared memory.
+
+### Sửa lỗi
+- Sửa `_verticalTabStrip` chưa gán vào layout (`BuildLayout`).
+- Sửa `VerticalTabStrip.Dock` (bỏ `Fill`, tránh stretch sai).
+- Sửa trùng định nghĩa `AggressiveMemoryMode` trong `AppSettings`.
+
+## [1.3.0] — 2026-12-09
+
+### Thêm mới
+- **Tab dọc (vertical tabs)**: bật/tắt từ menu ⋯, tab sắp xếp theo cột bên trái, cuộn dọc, giữ ghim/đóng.
+- **Chế độ đọc sạch (reader mode)**: inject CSS ẩn phần phụ, nhấn mạnh bài viết, nhấn Esc để thoát.
+- **Chụp màn hình trang**: chụp khu vực chứa WebView và lưu PNG vào thư mục Downloads.
+- **Mã QR chia sẻ**: vẽ mã QR từ URL trang hiện tại để quét nhanh bằng điện thoại.
+- **In trang**: gọi `window.print()` qua JavaScript.
+- **Lọc phần tử quảng cáo (CSS cosmetic)**: ẩn các phần tử khớp selector danh sách mặc định + tùy chỉnh.
+- **Chặn quảng cáo theo từng site**: `PerSiteAdBlock` trong `ecobrowse.json` (allow/block per host).
+- **Điều khiển phát nội dung (media)**: play/pause/dừng tất cả audio/video trên trang.
+- **Tiêu đề cửa sổ tùy chỉnh**: cờ `CustomTitleBar` (khi không fullscreen).
+- **DNS-over-HTTPS tuỳ chọn**: cờ `DnsOverHttps` lưu ý trong `ecobrowse.json` (WebView2 dùng theo hệ thống).
+
+### Thay đổi
+- `AppSettings` bổ sung: `VerticalTabs`, `ReaderMode`, `CosmeticAdBlock`, `PerSiteAdBlock`, `MediaControls`, `CustomTitleBar`, `DnsOverHttps`.
+- `MainForm` bổ sung nút reader mode, chụp màn hình, điều khiển media, tab dọc vào toolbar và menu ⋯.
+- `VerticalTabStrip` mới: thanh tab dọc owner-drawn, tương thích theme sáng/tối.
+
 ## [1.2.0] — 2026-12-08
 
 ### Thêm mới

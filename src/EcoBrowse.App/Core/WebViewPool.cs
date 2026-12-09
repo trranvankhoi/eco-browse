@@ -292,6 +292,16 @@ public sealed class WebViewPool : IAsyncDisposable
         }
     }
 
+    /// <summary>Evict every background view, keeping only the active one alive.
+    /// Used for aggressive memory saving and deep-sleep wake preparation.</summary>
+    public async Task EvictAllBackgroundAsync()
+    {
+        foreach (var view in Snapshot().Where(v => !ReferenceEquals(v, Active)).ToList())
+        {
+            await EvictAsync(view);
+        }
+    }
+
     public void SetMemoryTarget(bool low)
     {
         var target = low

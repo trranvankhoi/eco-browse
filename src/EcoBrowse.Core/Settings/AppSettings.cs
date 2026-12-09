@@ -18,18 +18,19 @@ public sealed class ExtensionSetting
 public sealed class AppSettings
 {
     /// <summary>How many live WebView2 controllers may exist at the same time (1..8).</summary>
-    public int MaxLiveViews { get; set; } = 5;
+    public int MaxLiveViews { get; set; } = 3;
 
     /// <summary>Soft RAM budget for the whole process tree, in MB.</summary>
-    public int MemoryBudgetMB { get; set; } = 900;
+    public int MemoryBudgetMB { get; set; } = 600;
 
     /// <summary>Active view gets Chromium's "low" memory target after this idle time.</summary>
-    public int IdleLowMemoryAfterSeconds { get; set; } = 60;
+    public int IdleLowMemoryAfterSeconds { get; set; } = 30;
 
     /// <summary>Hidden window for this many minutes closes every controller (deep sleep).</summary>
-    public int DeepSleepAfterMinutes { get; set; } = 5;
+    public int DeepSleepAfterMinutes { get; set; } = 3;
 
     public bool AutoShrink { get; set; } = true;
+
     public bool AdBlockEnabled { get; set; } = true;
 
     /// <summary>Disables images in Chromium (takes effect on next start).</summary>
@@ -37,6 +38,9 @@ public sealed class AppSettings
 
     /// <summary>Opt-in: merges renderer processes (extra RAM savings, weaker site isolation).</summary>
     public bool AggressiveMemoryMode { get; set; } = false;
+
+    /// <summary>Force GC.Collect after deep sleep wake to release managed memory.</summary>
+    public bool CollectGcOnWake { get; set; } = true;
 
     public bool ExtensionsEnabled { get; set; } = false;
     public int MaxEnabledExtensions { get; set; } = 3;
@@ -61,6 +65,27 @@ public sealed class AppSettings
 
     /// <summary>UI theme: System, Light or Dark.</summary>
     public string ThemeMode { get; set; } = "System";
+
+    /// <summary>Hiển thị tab theo cột dọc bên trái thay vì thanh ngang trên đầu.</summary>
+    public bool VerticalTabs { get; set; } = false;
+
+    /// <summary>DNS-over-HTTPS tuỳ chọn (ghi chú: WebView2 hiện dùng theo hệ thống, cờ này lưu ý người dùng).</summary>
+    public bool DnsOverHttps { get; set; } = false;
+
+    /// <summary>Vị trí thanh tiêu đề tùy chỉnh (custom title bar). Không áp dụng khi fullscreen.</summary>
+    public bool CustomTitleBar { get; set; } = false;
+
+    /// <summary>Bật chế độ đọc sạch (reader mode) — inject CSS ẩn phần phụ khi có thể.</summary>
+    public bool ReaderMode { get; set; } = false;
+
+    /// <summary>Bật lọc phần tử quảng cáo (CSS) ngoài việc chặn request.</summary>
+    public bool CosmeticAdBlock { get; set; } = false;
+
+    /// <summary>Bật/tắt chặn quảng cáo theo từng site (key = host, value = allow/block).</summary>
+    public Dictionary<string, bool> PerSiteAdBlock { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Điều khiển phát nội dung (media) từ thanh công cụ khi trang đang phát.</summary>
+    public bool MediaControls { get; set; } = false;
 
     public string SearchUrl { get; set; } = "https://duckduckgo.com/?q=";
 
@@ -119,6 +144,7 @@ public sealed class AppSettings
         ThemeMode = NormalizeThemeMode(ThemeMode);
         Extensions ??= new List<ExtensionSetting>();
         SitePermissions ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        PerSiteAdBlock ??= new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
     }
 
     public static string NormalizeThemeMode(string? mode)

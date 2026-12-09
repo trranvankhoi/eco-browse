@@ -115,6 +115,12 @@ public sealed class BrowserEnvironment : IAsyncDisposable
             // Bound the disk cache (bytes).
             "--disk-cache-size=52428800",
 
+            // Bound the media cache (bytes) - video/audio can eat RAM quickly.
+            "--media-cache-size=10485760",
+
+            // Use /tmp for shared memory instead of /dev/shm to cap shared RAM.
+            "--disable-dev-shm-usage",
+
             // Never autoplay audio/video.
             "--autoplay-policy=document-user-activation-required",
 

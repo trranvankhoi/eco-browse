@@ -29,6 +29,18 @@ public sealed class MainForm : Form
     private readonly List<string> _closedUrls = new();
     private UserscriptIndex _userscripts;
 
+    // --- P12–P19 (đang làm) ---
+    private readonly CosmeticAdBlock _cosmeticBlocker = new();
+    private FlatToolButton? _readerModeButton;
+    private FlatToolButton? _screenshotButton;
+    private FlatToolButton? _mediaButton;
+    private FlatToolButton? _verticalTabsButton;
+    private FlatToolButton? _updateButton;
+    private VerticalTabStrip? _verticalTabStrip;
+    private bool _readerModeActive;
+    private bool _customTitleBar;
+    private const int VerticalTabWidth = 200;
+
     // Cập nhật
     private UpdateChecker? _updateChecker;
     private UpdateManager? _updateManager;
@@ -67,7 +79,7 @@ public sealed class MainForm : Form
     private readonly Label _findStatus;
     private readonly Label _zoomLabel;
     private readonly ToolTip _toolTip = new();
-    private readonly System.Windows.Forms.Timer _governorTimer = new() { Interval = 3000 };
+    private readonly System.Windows.Forms.Timer _governorTimer = new() { Interval = 2000 };
 
     private DateTime _lastActivityUtc = DateTime.UtcNow;
     private bool _deepSleeping;
@@ -121,6 +133,13 @@ public sealed class MainForm : Form
         _dataSaverButton = MakeButton(GlyphKind.ImageOff, "Tiết kiệm dữ liệu: tắt ảnh (cần khởi động lại)", toggle: true);
         _extensionButton = MakeButton(GlyphKind.Extensions, "Extension");
         _menuButton = MakeButton(GlyphKind.Menu, "Menu");
+
+        // P12–P19 buttons
+        _readerModeButton = MakeButton(GlyphKind.Search, "Chế độ đọc sạch (reader mode)", toggle: true);
+        _screenshotButton = MakeButton(GlyphKind.Close, "Chụp màn hình trang", toggle: false);
+        _mediaButton = MakeButton(GlyphKind.Info, "Điều khiển phát nội dung", toggle: true);
+        _verticalTabsButton = MakeButton(GlyphKind.Extensions, "Tab dọc (vertical tabs)", toggle: true);
+        _updateButton = MakeButton(GlyphKind.Info, "Kiểm tra cập nhật…");
 
         _statusLabel = new Label
         {
@@ -190,10 +209,21 @@ public sealed class MainForm : Form
         findFlow.Controls.AddRange(new Control[] { _findBox, findNext, findPrev, findClose, _findStatus });
         _findBar.Controls.Add(findFlow);
 
+        _verticalTabStrip = new VerticalTabStrip();
+        _verticalTabStrip.TabActivated += id =>
+        {
+            var tab = _tabs.Find(id);
+            if (tab is not null) _ = ActivateTabAsync(tab);
+        };
+        _verticalTabStrip.TabCloseRequested += id => _ = CloseTabAsync(_tabs.Find(id));
+
         BuildLayout();
         WireEvents();
         LoadSession(startUrl);
         UpdateChrome();
+
+        // Áp dụng VerticalTabs ngay từ khởi tạo nếu setting đã bật.
+        ApplyVerticalTabs(_settings.VerticalTabs);
         _adblockButton.Checked = _settings.AdBlockEnabled;
         _dataSaverButton.Checked = _settings.DataSaver;
         UpdateZoomIndicator();
@@ -251,6 +281,7 @@ public sealed class MainForm : Form
         center.Controls.Add(_findBar);
 
         root.Controls.Add(_tabStrip, 0, 0);
+        root.Controls.Add(_verticalTabStrip, 0, 0);
         root.Controls.Add(BuildToolbar(), 0, 1);
         root.Controls.Add(center, 0, 2);
         root.Controls.Add(BuildStatusBar(), 0, 3);
@@ -297,7 +328,12 @@ public sealed class MainForm : Form
             Margin = new Padding(0),
             BackColor = Theme.Toolbar
         };
-        right.Controls.AddRange(new Control[] { _adblockButton, _dataSaverButton, _extensionButton, _menuButton });
+        right.Controls.AddRange(new Control[]
+        {
+            _adblockButton, _dataSaverButton, _extensionButton,
+            _readerModeButton!, _screenshotButton!, _mediaButton!, _verticalTabsButton!,
+            _updateButton!, _menuButton
+        });
 
         bar.Controls.Add(left, 0, 0);
         bar.Controls.Add(_address, 1, 0);
@@ -365,6 +401,12 @@ public sealed class MainForm : Form
         _dataSaverButton.Click += (_, _) => ToggleDataSaver();
         _extensionButton.Click += (_, _) => _ = ShowExtensionsMenuAsync();
         _menuButton.Click += (_, _) => ShowMainMenu();
+
+        _readerModeButton!.Click += (_, _) => ToggleReaderMode();
+        _screenshotButton!.Click += async (_, _) => await TakeScreenshotAsync();
+        _mediaButton!.Click += async (_, _) => await ToggleMediaPlaybackAsync();
+        _verticalTabsButton!.Click += (_, _) => ToggleVerticalTabs();
+        _updateButton!.Click += (_, _) => _ = CheckForUpdatesAsync(manual: true);
 
         _address.Submitted += text => _ = NavigateAsync(text);
         _address.Cancelled += () =>
@@ -1238,12 +1280,25 @@ public sealed class MainForm : Form
             if (decision.DeepSleep && !_deepSleeping)
                 await DeepSleepAsync();
             else if (_deepSleeping && !minimized && Visible)
+            {
                 await WakeFromDeepSleepAsync();
+                // Release managed memory after waking so the browser starts lean.
+                if (_settings.CollectGcOnWake)
+                {
+                    try { GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized); } catch { }
+                }
+            }
 
             if (!_deepSleeping && decision.DesiredLiveViews > 0 &&
                 _pool.Count > Math.Max(1, decision.DesiredLiveViews))
             {
                 await _pool.ShrinkAsync(decision.DesiredLiveViews);
+            }
+
+            // Aggressive mode: evict all background views when window loses focus.
+            if (!_deepSleeping && _settings.AggressiveMemoryMode && !focused && _pool.Count > 1)
+            {
+                await _pool.EvictAllBackgroundAsync();
             }
 
             if (!_deepSleeping) _pool.SetMemoryTarget(decision.UseLowMemoryTarget);
@@ -1273,6 +1328,8 @@ public sealed class MainForm : Form
             foreach (var tab in _tabs.Tabs) tab.IsSuspended = true;
             if (LiveActive is ViewEntry live) await CaptureScrollAsync(live);
             await _pool.CloseAllAsync();
+            // Force managed GC to release WebView controller wrappers immediately.
+            try { GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced); } catch { }
             UpdateTabStrip();
             SetStatus("Deep sleep: đã giải phóng bộ nhớ. Mở lại cửa sổ để khôi phục tab.");
         }
@@ -1342,6 +1399,17 @@ public sealed class MainForm : Form
             {
                 // ignore
             }
+
+            InjectCosmeticAdBlock(view);
+            ApplyReaderModeToLive(view);
+            _verticalTabStrip?.SetTabs(_tabs.Tabs.Select(t => new TabViewItem(
+                t.Id,
+                string.IsNullOrWhiteSpace(t.Title) ? "Tab mới" : t.Title,
+                _tabs.Active?.Id == t.Id,
+                t.IsSuspended,
+                t.IsPinned,
+                t.Url)));
+            _verticalTabStrip?.EnsureActiveVisible();
 
             SetAddress(tab.Url);
             UpdateBookmarkButton(tab);
@@ -1943,13 +2011,15 @@ public sealed class MainForm : Form
     private void UpdateTabStrip()
     {
         var activeId = _tabs.Active?.Id;
-        _tabStrip.SetTabs(_tabs.Tabs.Select(t => new TabViewItem(
+        var items = _tabs.Tabs.Select(t => new TabViewItem(
             t.Id,
             string.IsNullOrWhiteSpace(t.Title) ? "Tab mới" : t.Title,
             activeId == t.Id,
             t.IsSuspended,
             t.IsPinned,
-            t.Url)));
+            t.Url)).ToList();
+        _tabStrip.SetTabs(items);
+        _verticalTabStrip?.SetTabs(items);
     }
 
     private void UpdateNavButtons()
@@ -2240,6 +2310,13 @@ public sealed class MainForm : Form
         Separator();
         Add("Chặn quảng cáo / tracker", ToggleAdBlock, check: true, isChecked: _blocker.Enabled);
         Add("Tiết kiệm dữ liệu (tắt ảnh)", ToggleDataSaver, check: true, isChecked: _settings.DataSaver);
+        Add("Lọc phần tử quảng cáo (CSS)", () => { _settings.CosmeticAdBlock = !_settings.CosmeticAdBlock; SaveSettings(); SetStatus(_settings.CosmeticAdBlock ? "Bật lọc phần tử quảng cáo." : "Tắt lọc phần tử quảng cáo."); }, check: true, isChecked: _settings.CosmeticAdBlock);
+        Add("Chế độ đọc sạch (reader mode)", ToggleReaderMode, check: true, isChecked: _readerModeActive);
+        Add("Tab dọc (vertical tabs)", ToggleVerticalTabs, check: true, isChecked: _settings.VerticalTabs);
+        Add("Tiêu đề cửa sổ tùy chỉnh", () => { _customTitleBar = !_customTitleBar; SaveSettings(); SetStatus(_customTitleBar ? "Bật tiêu đề tùy chỉnh." : "Tắt tiêu đề tùy chỉnh."); }, check: true, isChecked: _customTitleBar);
+        Add("DNS-over-HTTPS (ghi chú)", () => { _settings.DnsOverHttps = !_settings.DnsOverHttps; SaveSettings(); SetStatus(_settings.DnsOverHttps ? "Bật ghi chú DNS-over-HTTPS." : "Tắt ghi chú DNS-over-HTTPS."); }, check: true, isChecked: _settings.DnsOverHttps);
+        Add("Điều khiển phát nội dung", () => _ = ToggleMediaPlaybackAsync());
+        Add("Chụp màn hình trang", () => _ = TakeScreenshotAsync());
         Separator();
         Add("Luôn dùng HTTPS", ToggleHttpsOnly, check: true, isChecked: _settings.HttpsOnly);
         Add("Chặn theo dõi nghiêm ngặt", ToggleStrictTracking, check: true, isChecked: _settings.StrictTrackingPrevention);
@@ -2576,6 +2653,127 @@ public sealed class MainForm : Form
             "  • HTTPS-only và chặn theo dõi nghiêm ngặt (bật trong menu ⋯)\n\n" +
             "Dữ liệu: " + AppPaths.DataDir,
             "EcoBrowse", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    // ------------------------------------------------------------------
+    // P12–P19 handlers
+    // ------------------------------------------------------------------
+
+    private void ToggleReaderMode()
+    {
+        if (LiveActive is not ViewEntry live)
+        {
+            SetStatus("Chưa có trang web để áp dụng chế độ đọc.");
+            return;
+        }
+        _readerModeActive = !_readerModeActive;
+        _readerModeButton!.Checked = _readerModeActive;
+        SaveSettings();
+        try
+        {
+            var script = _readerModeActive ? ReaderMode.EnterScript : ReaderMode.ExitScript;
+            _ = live.WebView.ExecuteScriptAsync(script);
+            SetStatus(_readerModeActive ? "Đã bật chế độ đọc sạch (Esc để thoát)." : "Đã tắt chế độ đọc sạch.");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Reader mode: " + ex.Message);
+            SetStatus("Không áp dụng được chế độ đọc: " + ex.Message);
+        }
+    }
+
+    private async Task TakeScreenshotAsync()
+    {
+        try
+        {
+            var target = _viewport;
+            using var bmp = ScreenshotAndQr.CaptureViewport(target);
+            var path = ScreenshotAndQr.SavePng(bmp, "ecobrowse-screenshot");
+            SetStatus("Đã chụp màn hình: " + path);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Screenshot: " + ex.Message);
+            SetStatus("Chụp màn hình thất bại: " + ex.Message);
+        }
+        await Task.CompletedTask;
+    }
+
+    private async Task ToggleMediaPlaybackAsync()
+    {
+        if (LiveActive is not ViewEntry live)
+        {
+            SetStatus("Chưa có trang web.");
+            return;
+        }
+        try
+        {
+            var status = await live.WebView.ExecuteScriptAsync(MediaControls.StatusScript);
+            var playing = status != null && status.Contains("\"playing\":true");
+            var script = playing ? MediaControls.StopScript : MediaControls.TogglePlayScript;
+            _ = live.WebView.ExecuteScriptAsync(script);
+            SetStatus(playing ? "Đã dừng phát nội dung." : "Đã bật/tắt phát nội dung.");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Media controls: " + ex.Message);
+            SetStatus("Không điều khiển được phát nội dung: " + ex.Message);
+        }
+        await Task.CompletedTask;
+    }
+
+    private void ToggleVerticalTabs()
+    {
+        _settings.VerticalTabs = !_settings.VerticalTabs;
+        _verticalTabsButton!.Checked = _settings.VerticalTabs;
+        SaveSettings();
+        ApplyVerticalTabs(_settings.VerticalTabs);
+        SetStatus(_settings.VerticalTabs ? "Đã bật tab dọc." : "Đã quay lại tab ngang.");
+    }
+
+    private void ApplyVerticalTabs(bool enable)
+    {
+        _tabStrip.Visible = !enable;
+        _verticalTabStrip.Visible = enable;
+
+        if (enable)
+        {
+            _verticalTabStrip.SetTabs(_tabs.Tabs.Select(t => new TabViewItem(
+                t.Id,
+                string.IsNullOrWhiteSpace(t.Title) ? "Tab mới" : t.Title,
+                _tabs.Active?.Id == t.Id,
+                t.IsSuspended,
+                t.IsPinned,
+                t.Url)));
+            _verticalTabStrip.EnsureActiveVisible();
+        }
+    }
+
+    private void InjectCosmeticAdBlock(ViewEntry entry)
+    {
+        if (!_settings.CosmeticAdBlock) return;
+        try
+        {
+            var script = _cosmeticBlocker.HideScript();
+            if (!string.IsNullOrEmpty(script))
+                _ = entry.WebView.ExecuteScriptAsync(script);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Cosmetic adblock inject: " + ex.Message);
+        }
+    }
+
+    private void ApplyReaderModeToLive(ViewEntry entry)
+    {
+        if (!_settings.ReaderMode || _readerModeActive) return;
+        try
+        {
+            _ = entry.WebView.ExecuteScriptAsync(ReaderMode.EnterScript);
+            _readerModeActive = true;
+            _readerModeButton!.Checked = true;
+        }
+        catch { /* ignore */ }
     }
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)

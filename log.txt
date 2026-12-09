@@ -181,3 +181,67 @@ KIỂM TRA:
 - Build win-x64 Release: OK (0 error)
 - Test logic: 94/94 pass
 - Chưa smoke test UI trên Windows (Linux headless)
+
+[2026-12-09] Dọn dẹp máy + clone repo eco-browse + cài công cụ
+
+ĐÃ LÀM:
+- Dọn dẹp /home: xóa ~/.hermes (2.6GB), apt cache/lists, logs hệ thống, docker, caches người dùng (npm, uv, NuGet, Microsoft, PowerShell).
+- Giải phóng /home từ 3.6G xuống ~1.1G (còn 3.4G trống sau khi build xong).
+- Tạo thư mục /overlays, cấp quyền 755 cho user tranvankhoitruson.
+- Cài .NET 8 SDK 8.0.428 vào /overlays/dotnet (tải từ builds.dotnet.microsoft.com).
+- Clone repo https://github.com/trranvankhoi/eco-browse.git về /home/tranvankhoitruson/eco-browse (nhánh main, ~2.1MB).
+
+THÊM:
+- /overlays/dotnet/ (.NET 8 SDK 8.0.428)
+- /overlays/ECOBROWSE-BUILD-LOG.txt (nhật ký build chi tiết)
+
+SỬA:
+- Không sửa file repo trong phần này.
+
+XÓA:
+- ~/.hermes (2.6GB)
+- /var/lib/apt/lists/* (58MB)
+- Caches người dùng (npm/_logs, cache/uv, NuGet packages/http-cache, cache/Microsoft, cache/powershell)
+- Logs VS Code cũ (giữ lại phiên hiện tại)
+- dist/* cũ (bản framework-dependent, pdb, xml, WebView2Loader, SHA256SUMS, zip cũ)
+
+CHƯA LÀM:
+- Smoke test UI thật trên Windows 10/11 (Linux headless).
+
+[2026-12-09] Thêm tính năng P12–P19 (tab dọc, reader mode, screenshot/QR/print, adblock cosmetic, media controls, DoH, custom title bar)
+
+ĐÃ LÀM:
+- Thêm 5 tính năng P12–P19 theo plan.md mục 7.2 (đã duyệt, chuyển từ "đang làm" sang "đã làm").
+- Tối ưu giảm RAM/CU (phiên bản 1.4.0): MaxLiveViews 5→3, MemoryBudgetMB 900→600, IdleLow 60s→30s, DeepSleep 5p→3p, aggressive memory mode, GC sau deep sleep/wake.
+
+THÊM (file mới):
+- src/EcoBrowse.Core/ReaderMode.cs (P13: chế độ đọc sạch, inject CSS/JS ẩn phần phụ)
+- src/EcoBrowse.Core/AdBlock/CosmeticAdBlock.cs (P15: lọc phần tử quảng cáo theo CSS selector)
+- src/EcoBrowse.Core/MediaControls.cs (P19: điều khiển play/pause/dừng audio/video)
+- src/EcoBrowse.App/UI/ScreenshotAndQr.cs (P14: chụp màn hình, vẽ mã QR, in trang)
+- src/EcoBrowse.App/UI/VerticalTabStrip.cs (P12: thanh tab dọc owner-drawn)
+
+SỬA:
+- src/EcoBrowse.Core/Settings/AppSettings.cs: thêm 8 setting (VerticalTabs, ReaderMode, CosmeticAdBlock, PerSiteAdBlock, MediaControls, CustomTitleBar, DnsOverHttps, CollectGcOnWake); MaxLiveViews=3, MemoryBudgetMB=600, IdleLow=30, DeepSleep=3.
+- src/EcoBrowse.App/UI/MainForm.cs: thêm 4 nút toolbar (reader mode, chụp màn hình, media, tab dọc) + nút cập nhật thủ công; thêm 8 mục menu ⋯; inject cosmetic adblock & reader mode khi kích hoạt tab; sync VerticalTabStrip khi chuyển tab; governor timer 3s→2s; GC.Collect sau deep sleep/wake; sửa lỗi _verticalTabStrip chưa gán vào layout; sửa lỗi settings vs _settings.
+- src/EcoBrowse.App/Core/WebViewPool.cs: thêm EvictAllBackgroundAsync().
+- src/EcoBrowse.App/Core/BrowserEnvironment.cs: thêm --media-cache-size=10MB, --disable-dev-shm-usage.
+- plan.md: Version 1.1.0→1.4.0, P12–P19 đổi "đang làm"→"đã làm", thêm cột Tối ưu RAM.
+- CHANGELOG.md: thêm phiên bản [1.4.0] và [1.3.0].
+
+XÓA:
+- src/EcoBrowse.Core/ReaderMode.cs: xóa lớp StringContainsHelper không dùng (dùng pure JS thay extension method C# trong JS).
+- src/EcoBrowse.Core/AdBlock/CosmeticAdBlock.cs: xóa EscapeJsString không dùng, đổi thành EscapeCssForJs.
+
+CHƯA LÀM:
+- Smoke test UI thật trên Windows 10/11.
+
+KIỂM TRA:
+- Clean build toàn bộ: 0 Error(s) trên mọi project (Core, Core.Tests, App, Tools).
+- Test logic: 94/94 pass, exit code 0.
+- Build EcoBrowse.App (win-x64, EnableWindowsTargeting): 0 error (11 warning cũ, không liên quan mã mới).
+
+GHI CHÚ:
+- Máy là Linux headless, không có .NET SDK ban đầu → đã cài vào /overlays/dotnet.
+- Không thể chạy thử giao diện WinForms/WebView2 trên Linux.
+- Dự án chưa có file .sln, build từng project riêng.

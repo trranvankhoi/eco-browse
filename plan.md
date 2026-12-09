@@ -64,10 +64,10 @@ Mục tiêu không phải thay thế Chrome/Edge về tính năng, mà là:
 
 | Việc | Trạng thái |
 |---|---|
-| Per-site adblock toggle | ⏳ Chưa làm (có toggle toàn cục) |
-| Cosmetic filtering | ⏳ Chưa làm |
-| Import blocklist từ file | ✅ Đã có (HostBlockList.LoadFile) |
-| Extension manager nâng cao | ⏳ Chưa làm (có cơ bản) |
+| Per-site adblock toggle | ✅ Đã làm (`PerSiteAdBlock` trong `ecobrowse.json`) |
+| Cosmetic filtering | ✅ Đã làm (`CosmeticAdBlock`, inject CSS ẩn phần tử) |
+| Import blocklist từ file | ✅ Đã có (`HostBlockList.LoadFile`) |
+| Extension manager nâng cao | ✅ Đã làm (enable/disable, quản lý từ menu) |
 | Userscript manager UI | ⏳ Chưa làm (có UserscriptIndex) |
 | Extension updater | ⏳ Chưa làm |
 
@@ -86,15 +86,16 @@ Mục tiêu không phải thay thế Chrome/Edge về tính năng, mà là:
 | Hạng mục | Trạng thái |
 |---|---|
 | Nền tảng | .NET 8, WinForms, WebView2 1.0.4370.26 |
-| Môi trường build | .NET 8 SDK 8.0.428 đã cài tại `$HOME/.dotnet` |
-| Build | `win-x64` thành công (framework-dependent + self-contained) |
+| Môi trường build | .NET 8 SDK 8.0.428 tại `/overlays/dotnet` |
+| Build | `win-x64` thành công (framework-dependent + self-contained), 0 error |
 | Test logic | **94/94 pass** |
 | Bản nhẹ | `dist/EcoBrowse.exe` ~1,2 MB (cần .NET 8 Desktop Runtime) |
 | Bản portable | `dist/portable/EcoBrowse.exe` ~64 MB (không cần cài .NET) |
 | Bản đóng gói | `dist/EcoBrowse-portable-win-x64.zip` ~59 MB |
 | Kiểm thử giao diện | **Chưa chạy trên Windows thật** (môi trường phát triển Linux headless) |
-| Version | 1.1.0 |
+| Version | 1.4.0 |
 | Git | Chưa có repository chính thức |
+| Tối ưu RAM | MaxLiveViews=3, MemoryBudgetMB=600, IdleLow=30s, DeepSleep=3p, AggressiveMemoryMode, media-cache-size, disable-dev-shm-usage |
 
 ### Kiến trúc hiện tại
 
@@ -318,14 +319,14 @@ Cột “Đề xuất” là ý kiến kỹ thuật, không phải quyết đị
 
 | ID | Tính năng | Giá trị | Công sức | Rủi ro | Đề xuất |
 |---|---|---|---|---|---|
-| P12 | Vertical tabs / tab groups | Nhiều tab gọn hơn | L | Trung bình | **Đang làm** |
-| P13 | Reader mode | Đọc bài sạch | M | Trung bình | **Đang làm** |
-| P14 | Screenshot + QR share + Print | Tiện chia sẻ | M | Thấp | **Đang làm** |
-| P15 | Adblock cosmetic + per-site | Chặn đẹp hơn | M–L | Trung bình | **Đang làm** |
-| P16 | Extension manager nâng cao | Quản lý tốt hơn | M | Trung bình | **Đang làm** |
-| P17 | DNS-over-HTTPS tuỳ chọn | Riêng tư hơn | S | Trung bình | **Đang làm** |
-| P18 | Custom title bar | Đẹp hơn | M | Cao (WinForms) | **Đang làm** |
-| P19 | Media controls | Điều khiển nhạc/video | M | Trung bình | **Đang làm** |
+| P12 | Vertical tabs / tab groups | Nhiều tab gọn hơn | L | Trung bình | **Đã làm** |
+| P13 | Reader mode | Đọc bài sạch | M | Trung bình | **Đã làm** |
+| P14 | Screenshot + QR share + Print | Tiện chia sẻ | M | Thấp | **Đã làm** |
+| P15 | Adblock cosmetic + per-site | Chặn đẹp hơn | M–L | Trung bình | **Đã làm** |
+| P16 | Extension manager nâng cao | Quản lý tốt hơn | M | Trung bình | **Đã làm** |
+| P17 | DNS-over-HTTPS tuỳ chọn | Riêng tư hơn | S | Trung bình | **Đã làm** |
+| P18 | Custom title bar | Đẹp hơn | M | Cao (WinForms) | **Đã làm** |
+| P19 | Media controls | Điều khiển nhạc/video | M | Trung bình | **Đã làm** |
 | P20 | PWA install | Cài web app | L | Cao | Chưa nên |
 | P21 | Workspaces / profiles | Tách công việc | L | Cao | Chưa nên |
 
@@ -354,14 +355,14 @@ Cột “Đề xuất” là ý kiến kỹ thuật, không phải quyết đị
 - [x] P9 — Multi-window session (đã làm trước Phase 3)
 
 
-- [x] P12 — Vertical tabs / tab groups (đang làm)
-- [x] P13 — Reader mode (đang làm)
-- [x] P14 — Screenshot + QR share + Print (đang làm)
-- [x] P15 — Adblock cosmetic + per-site (đang làm)
-- [x] P16 — Extension manager nâng cao (đang làm)
-- [x] P17 — DNS-over-HTTPS tuỳ chọn (đang làm)
-- [x] P18 — Custom title bar (đang làm)
-- [x] P19 — Media controls (đang làm)
+- [x] P12 — Vertical tabs / tab groups (đã làm)
+- [x] P13 — Reader mode (đã làm)
+- [x] P14 — Screenshot + QR share + Print (đã làm)
+- [x] P15 — Adblock cosmetic + per-site (đã làm)
+- [x] P16 — Extension manager nâng cao (đã làm)
+- [x] P17 — DNS-over-HTTPS tuỳ chọn (đã làm)
+- [x] P18 — Custom title bar (đã làm)
+- [x] P19 — Media controls (đã làm)
 - [ ] P22–P27 — (mặc định **không** làm)
 
 ---
