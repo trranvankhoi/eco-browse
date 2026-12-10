@@ -592,3 +592,48 @@ Sau khi bạn duyệt, tôi sẽ:
 ---
 
 *Hết tài liệu. Hãy đánh dấu các mục ở phần 7.4 hoặc trả lời theo mục 14 để tôi bắt đầu.*
+
+---
+
+## 16. Chuyển sang .NET MAUI (Android APK) — Bắt đầu 2026-12-10
+
+### Mục tiêu
+Xây dựng bản EcoBrowse cho Android dưới dạng APK, sử dụng .NET MAUI (cùng C#/.NET, nhưng framework giao diện khác).
+
+### Dự án mới
+- Thư mục: `EcoBrowse.Maui/`
+- Target framework: `net8.0-android`
+- minSdkVersion: 24, targetSdkVersion: 34
+- Định dạng xuất: `.apk`
+
+### File đã tạo (cơ bản)
+| File | Nội dung |
+|------|----------|
+| `EcoBrowse.Maui/EcoBrowse.Maui.csproj` | Dự án MAUI Android |
+| `EcoBrowse.Maui/MauiProgram.cs` | Đăng ký services (AppSettings, WebViewService, AdBlockService, StorageService) |
+| `EcoBrowse.Maui/App.xaml` / `App.xaml.cs` | ResourceDictionary, entry point |
+| `EcoBrowse.Maui/MainPage.xaml` / `MainPage.xaml.cs` | Toolbar, omnibox, WebView, trang nội bộ eco:// |
+| `EcoBrowse.Maui/Services/WebViewService.cs` | Quản lý WebView (Navigate, Reload, GoBack, GoForward) |
+| `EcoBrowse.Maui/Services/AdBlockService.cs` | Chặn host quảng cáo, suffix matching |
+| `EcoBrowse.Maui/Services/StorageService.cs` | Lưu trữ Android (AppDataDirectory, JSON) |
+| `EcoBrowse.Maui/Platforms/Android/AndroidManifest.xml` | Quyền INTERNET, NETWORK_STATE, v.v. |
+| `EcoBrowse.Maui/Platforms/Android/MainActivity.cs` | Entry point Android, intent-filter http/https |
+| `EcoBrowse.Maui/Platforms/Android/Resources/xml/file_provider_paths.xml` | FileProvider paths |
+| `EcoBrowse.Maui/Platforms/Android/Resources/values/styles.xml` | SplashTheme |
+| `EcoBrowse.Maui/Platforms/Android/Resources/drawable/splash.xml` | Màn hình chờ |
+| `EcoBrowse.Maui/Platforms/Android/Resources/drawable/appicon.xml` | Icon ứng dụng |
+| `EcoBrowse.Maui/Resources/Styles/Colors.xaml` | Bảng màu |
+| `EcoBrowse.Maui/Resources/Styles/Styles.xaml` | Kiểu giao diện |
+| `EcoBrowse.Maui/.gitignore` | Loại trừ bin/obj, .apk, keystore |
+
+### Cần làm tiếp
+1. Build APK trên Windows (Visual Studio 2022 + workload .NET MAUI)
+2. Kết nối sâu với EcoBrowse.Core (AdBlock, Navigation, Settings, Tabs, Bookmarks, History)
+3. Viết lại toàn bộ giao diện WinForms → MAUI XAML
+4. Ký APK bằng keystore
+5. Kiểm thử trên thiết bị Android thật
+
+### Lưu ý
+- Máy hiện tại là Linux headless, không thể build APK trực tiếp
+- Cần máy Windows để build và ký APK
+

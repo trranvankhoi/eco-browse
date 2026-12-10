@@ -254,3 +254,36 @@ GHI CHÚ:
 - Không thể chạy thử giao diện WinForms/WebView2 trên Linux.
 - Dự án chưa có file .sln, build từng project riêng.
 - Release v1.4.0 đã rebuild và upload lại các file exe đã sửa lỗi crash.
+
+[2026-12-10] Bắt đầu chuyển sang .NET MAUI (Android APK)
+
+ĐÃ LÀM:
+- Tạo dự án EcoBrowse.Maui (net8.0-android) trong /home/tranvankhoitruson/eco-browse/EcoBrowse.Maui/
+- Tạo EcoBrowse.Maui.csproj (Android APK, targetSdkVersion 34, minSdkVersion 24)
+- Tạo MauiProgram.cs (đăng ký AppSettings, WebViewService, AdBlockService, StorageService)
+- Tạo App.xaml / App.xaml.cs (ResourceDictionary với Colors + Styles)
+- Tạo MainPage.xaml / MainPage.xaml.cs (toolbar, omnibox, WebView, trang nội bộ eco://)
+- Tạo Services/WebViewService.cs (quản lý WebView: Navigate, Reload, GoBack, GoForward)
+- Tạo Services/AdBlockService.cs (chặn host quảng cáo, suffix matching)
+- Tạo Services/StorageService.cs (lưu trữ Android AppDataDirectory, JSON serialize)
+- Tạo Platforms/Android/AndroidManifest.xml (permissions INTERNET, NETWORK_STATE, v.v.)
+- Tạo Platforms/Android/MainActivity.cs (entry point, intent-filter http/https)
+- Tạo Platforms/Android/Resources/xml/file_provider_paths.xml
+- Tạo Platforms/Android/Resources/values/styles.xml (SplashTheme)
+- Tạo Platforms/Android/Resources/drawable/splash.xml, appicon.xml
+- Tạo Resources/Styles/Colors.xaml, Styles/Styles.xaml
+- Tạo .gitignore cho dự án MAUI
+
+SỬA:
+- App.xaml: sử dụng MergedDictionaries từ Resources/Styles
+
+CHƯA LÀM:
+- Build APK trên Windows (Visual Studio 2022 + workload .NET MAUI)
+- Kết nối sâu với EcoBrowse.Core (AdBlock, Navigation, Settings, Tabs, Bookmarks, History)
+- Viết lại toàn bộ giao diện WinForms → MAUI XAML
+- Ký APK bằng keystore
+- Kiểm thử trên thiết bị Android thật
+
+KIỂM TRA:
+- Chưa thể build APK trên Linux headless (cần Windows + Visual Studio)
+- Code C#/XAML đã viết, cần review syntax trước khi build
