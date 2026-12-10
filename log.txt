@@ -287,3 +287,27 @@ CHƯA LÀM:
 KIỂM TRA:
 - Chưa thể build APK trên Linux headless (cần Windows + Visual Studio)
 - Code C#/XAML đã viết, cần review syntax trước khi build
+
+[2026-12-10] Hoàn thiện bản Windows: centralize chức năng vào Settings, sửa lỗi eco://settings
+
+ĐÃ LÀM:
+- Sửa lỗi eco://settings bị đơ: SettingsPage khởi tạo đầy đủ trong constructor, BuildLayout add đúng vào viewport, ShowSettingsPage hiển thị chính xác.
+- Thêm các mục cài đặt P12-P19 vào SettingsPage: Vertical tabs, Reader mode, Cosmetic adblock, Per-site adblock, Media controls, DNS-over-HTTPS, Custom title bar.
+- Thêm dialog "Chặn quảng cáo theo từng site" (PerSiteAdBlock editor) trong Settings.
+- Thêm nút "Chụp màn hình trang" trong Settings.
+- Thêm SyncToolbarWithSettings() để đồng bộ nút toolbar với settings khi khởi tạo và khi lưu.
+- Sửa SettingsPage.OnPaint: thêm try-catch để hiển thị thông báo lỗi thay vì crash khi render lỗi.
+- Sửa SettingsPage.PerSiteAdBlock item: dùng đúng constructor Button (không nhầm thành Enum).
+- Sửa MainForm.ShowPerSiteAdBlockEditor: không dùng Microsoft.VisualBasic.Interaction.InputBox, thay bằng ShowInputDialog tự viết.
+
+SỬA:
+- MainForm.SaveSettings(): gọi SyncToolbarWithSettings() sau khi lưu để cập nhật nút toolbar.
+- MainForm constructor: khởi tạo _readerModeButton.Checked, _verticalTabsButton.Checked, _mediaButton.Checked theo settings.
+
+CHƯA LÀM:
+- Smoke test UI thật trên Windows 10/11 (Linux headless).
+- Kiểm tra eco://settings hiển thị đúng trên máy thật.
+
+KIỂM TRA:
+- Clean build: 0 Error(s) trên mọi project (Core, Core.Tests, App, Tools).
+- Test logic: 94/94 pass, exit code 0.

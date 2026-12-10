@@ -52,6 +52,21 @@ internal sealed class SettingsPage : Control
                 _settings.ThemeMode,
                 v => { _settings.ThemeMode = v; ThemeManager.Apply(v); MarkDirty(); },
                 "Tự động theo Windows, hoặc ép Sáng/Tối"),
+
+            new SettingsItem("Tab dọc (vertical tabs)", "VerticalTabs",
+                _settings.VerticalTabs,
+                v => { _settings.VerticalTabs = v; MarkDirty(); },
+                "Sắp xếp tab theo cột bên trái thay vì thanh ngang đầu cửa sổ"),
+
+            new SettingsItem("Chế độ đọc sạch (reader mode)", "ReaderMode",
+                _settings.ReaderMode,
+                v => { _settings.ReaderMode = v; MarkDirty(); },
+                "Ẩn phần phụ (quảng cáo, sidebar...), chỉ hiển thị nội dung bài viết"),
+
+            new SettingsItem("Thanh tiêu đề tùy chỉnh", "CustomTitleBar",
+                _settings.CustomTitleBar,
+                v => { _settings.CustomTitleBar = v; MarkDirty(); },
+                "Vẽ lại thanh tiêu đề cửa sổ thay vì dùng tiêu đề Windows mặc định"),
         }));
 
         // Privacy & Security
@@ -82,10 +97,35 @@ internal sealed class SettingsPage : Control
                 v => { _settings.AdBlockEnabled = v; MarkDirty(); },
                 "Sử dụng blocklist nội bộ"),
 
+            new SettingsItem("Lọc phần tử quảng cáo (CSS)", "CosmeticAdBlock",
+                _settings.CosmeticAdBlock,
+                v => { _settings.CosmeticAdBlock = v; MarkDirty(); },
+                "Ẩn các phần tử quảng cáo bằng CSS selector (bên ngoài chặn request)"),
+
+            new SettingsItem("Chặn quảng cáo theo từng site", "PerSiteAdBlock",
+                () =>
+                {
+                    var form = FindForm() as MainForm;
+                    if (form != null)
+                    {
+                        form.BeginInvoke(new Action(() =>
+                        {
+                            typeof(MainForm).GetMethod("ShowPerSiteAdBlockEditor",
+                                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?
+                                .Invoke(form, null);
+                        }));
+                    }
+                }, "Quản lý danh sách site cho phép/chặn quảng cáo riêng lẻ (hiện có " + _settings.PerSiteAdBlock.Count + " site)"),
+
             new SettingsItem("Chống theo dõi nghiêm ngặt", "StrictTrackingPrevention",
                 _settings.StrictTrackingPrevention,
                 v => { _settings.StrictTrackingPrevention = v; MarkDirty(); },
                 "Chromium strict tracking prevention (chặn nhiều cross-site tracking hơn)"),
+
+            new SettingsItem("DNS-over-HTTPS", "DnsOverHttps",
+                _settings.DnsOverHttps,
+                v => { _settings.DnsOverHttps = v; MarkDirty(); },
+                "Mã hóa truy vấn DNS qua HTTPS (WebView2 hiện dùng theo hệ thống)"),
 
             new SettingsItem("Chỉ HTTPS (nâng cấp tự động)", "HttpsOnly",
                 _settings.HttpsOnly,
@@ -128,6 +168,40 @@ internal sealed class SettingsPage : Control
                 _settings.AutoShrink,
                 v => { _settings.AutoShrink = v; MarkDirty(); },
                 "Tự động giảm số WebView sống khi RAM vượt ngưỡng"),
+
+            new SettingsItem("Chế độ bộ nhớ agresif", "AggressiveMemoryMode",
+                _settings.AggressiveMemoryMode,
+                v => { _settings.AggressiveMemoryMode = v; MarkDirty(); },
+                "Gộp renderer processes mạnh hơn (ít RAM hơn, kém site isolation hơn)"),
+
+            new SettingsItem("Thu gom bộ nhớ sau khi tỉnh từ deep sleep", "CollectGcOnWake",
+                _settings.CollectGcOnWake,
+                v => { _settings.CollectGcOnWake = v; MarkDirty(); },
+                "Gọi GC.Collect khi cửa sổ tỉnh lại từ deep sleep"),
+        }));
+
+        // Tiện ích
+        _sections.Add(new SettingsSection("Tiện ích", new[]
+        {
+            new SettingsItem("Điều khiển phát nội dung (media)", "MediaControls",
+                _settings.MediaControls,
+                v => { _settings.MediaControls = v; MarkDirty(); },
+                "Nút play/pause/dừng audio/video từ thanh công cụ"),
+
+            new SettingsItem("Chụp màn hình trang", "Screenshot",
+                () =>
+                {
+                    var form = FindForm() as MainForm;
+                    if (form != null)
+                    {
+                        form.BeginInvoke(new Action(async () =>
+                        {
+                            typeof(MainForm).GetMethod("TakeScreenshotAsync",
+                                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?
+                                .Invoke(form, null);
+                        }));
+                    }
+                }, "Chụp ảnh trang web đang xem"),
         }));
 
         // Search & Address bar
@@ -298,160 +372,176 @@ internal sealed class SettingsPage : Control
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        var g = e.Graphics;
-        g.Clear(Theme.Bg);
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-
-        _scale = Math.Max(1f, DeviceDpi / 96f);
-        var s = _scale;
-
-        var leftMargin = 48f * s;
-        var rightMargin = 48f * s;
-        var topMargin = 40f * s;
-        var contentWidth = Math.Min(760f * s, ClientSize.Width - leftMargin - rightMargin);
-        var x = leftMargin;
-        var y = topMargin;
-
-        // Title
-        using (var titleFont = new Font("Segoe UI", 24f * s, FontStyle.Bold, GraphicsUnit.Point))
-        using (var brush = new SolidBrush(Theme.Text))
+        try
         {
-            g.DrawString("Cài đặt", titleFont, brush, x, y);
-        }
-        y += 36f * s;
+            var g = e.Graphics;
+            g.Clear(Theme.Bg);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
-        // Subtitle
-        using (var subFont = new Font("Segoe UI", 10.5f * s, FontStyle.Regular, GraphicsUnit.Point))
-        using (var brush = new SolidBrush(Theme.Muted))
-        {
-            g.DrawString("Quản lý giao diện, riêng tư, hiệu năng, tìm kiếm...", subFont, brush, x, y);
-        }
-        y += 28f * s;
+            _scale = Math.Max(1f, DeviceDpi / 96f);
+            var s = _scale;
 
-        // Separator
-        using (var pen = new Pen(Theme.Border))
-        {
-            g.DrawLine(pen, x, y, x + contentWidth, y);
-        }
-        y += 20f * s;
+            var leftMargin = 48f * s;
+            var rightMargin = 48f * s;
+            var topMargin = 40f * s;
+            var contentWidth = Math.Min(760f * s, ClientSize.Width - leftMargin - rightMargin);
+            var x = leftMargin;
+            var y = topMargin;
 
-        // Sections
-        _hoverSection = -1;
-        _hoverItem = -1;
-        _hoverLink = -1;
-
-        var mousePos = PointToClient(Cursor.Position);
-
-        foreach (var section in _sections)
-        {
-            var sectionStartY = y;
-            var sectionRect = new RectangleF(x, y, contentWidth, 0);
-            var itemCount = section.Items.Count;
-
-            // Draw section header
-            using (var headerFont = new Font("Segoe UI", 11f * s, FontStyle.Bold, GraphicsUnit.Point))
-            using (var brush = new SolidBrush(Theme.Accent))
+            // Title
+            using (var titleFont = new Font("Segoe UI", 24f * s, FontStyle.Bold, GraphicsUnit.Point))
+            using (var brush = new SolidBrush(Theme.Text))
             {
-                g.DrawString(section.Title, headerFont, brush, x, y);
+                g.DrawString("Cài đặt", titleFont, brush, x, y);
             }
-            y += 22f * s;
+            y += 36f * s;
 
-            for (int i = 0; i < itemCount; i++)
+            // Subtitle
+            using (var subFont = new Font("Segoe UI", 10.5f * s, FontStyle.Regular, GraphicsUnit.Point))
+            using (var brush = new SolidBrush(Theme.Muted))
             {
-                var item = section.Items[i];
-                var itemRect = new RectangleF(x, y, contentWidth, 0);
+                g.DrawString("Quản lý giao diện, riêng tư, hiệu năng, tìm kiếm...", subFont, brush, x, y);
+            }
+            y += 28f * s;
 
-                // Hover
-                bool hover = itemRect.Contains(mousePos);
-                if (hover && item.Action != null) { _hoverSection = _sections.IndexOf(section); _hoverItem = i; }
+            // Separator
+            using (var pen = new Pen(Theme.Border))
+            {
+                g.DrawLine(pen, x, y, x + contentWidth, y);
+            }
+            y += 20f * s;
 
-                if (item.IsLabel)
+            // Sections
+            _hoverSection = -1;
+            _hoverItem = -1;
+            _hoverLink = -1;
+
+            var mousePos = PointToClient(Cursor.Position);
+
+            foreach (var section in _sections)
+            {
+                var sectionStartY = y;
+                var sectionRect = new RectangleF(x, y, contentWidth, 0);
+                var itemCount = section.Items.Count;
+
+                // Draw section header
+                using (var headerFont = new Font("Segoe UI", 11f * s, FontStyle.Bold, GraphicsUnit.Point))
+                using (var brush = new SolidBrush(Theme.Accent))
                 {
-                    // Just a label (About section)
+                    g.DrawString(section.Title, headerFont, brush, x, y);
+                }
+                y += 22f * s;
+
+                for (int i = 0; i < itemCount; i++)
+                {
+                    var item = section.Items[i];
+                    var itemRect = new RectangleF(x, y, contentWidth, 0);
+
+                    // Hover
+                    bool hover = itemRect.Contains(mousePos);
+                    if (hover && item.Action != null) { _hoverSection = _sections.IndexOf(section); _hoverItem = i; }
+
+                    if (item.IsLabel)
+                    {
+                        // Just a label (About section)
+                        using (var font = new Font("Segoe UI", 10f * s, FontStyle.Regular, GraphicsUnit.Point))
+                        using (var brush = new SolidBrush(Theme.Text))
+                        {
+                            g.DrawString(item.Title, font, brush, x + 4f * s, y + 2f * s);
+                        }
+                        if (!string.IsNullOrEmpty(item.Description))
+                        {
+                            using (var font = new Font("Segoe UI", 8.5f * s, FontStyle.Regular, GraphicsUnit.Point))
+                            using (var brush = new SolidBrush(Theme.Muted))
+                            {
+                                g.DrawString(item.Description, font, brush, x + 4f * s, y + 22f * s);
+                            }
+                            y += 40f * s;
+                        }
+                        else
+                        {
+                            y += 22f * s;
+                        }
+                        continue;
+                    }
+
+                    // Item background on hover
+                    var itemHeight = 56f * s;
+                    if (!string.IsNullOrEmpty(item.Description)) itemHeight += 18f * s;
+
+                    if (hover)
+                    {
+                        using (var path = Theme.RoundedRect(itemRect with { Height = itemHeight }, 8f * s))
+                        using (var brush = new SolidBrush(Theme.ToolbarHover))
+                            g.FillPath(brush, path);
+                    }
+
+                    // Title
                     using (var font = new Font("Segoe UI", 10f * s, FontStyle.Regular, GraphicsUnit.Point))
                     using (var brush = new SolidBrush(Theme.Text))
                     {
-                        g.DrawString(item.Title, font, brush, x + 4f * s, y + 2f * s);
+                        g.DrawString(item.Title, font, brush, x + 12f * s, y + 4f * s);
                     }
+
+                    // Description
                     if (!string.IsNullOrEmpty(item.Description))
                     {
                         using (var font = new Font("Segoe UI", 8.5f * s, FontStyle.Regular, GraphicsUnit.Point))
                         using (var brush = new SolidBrush(Theme.Muted))
                         {
-                            g.DrawString(item.Description, font, brush, x + 4f * s, y + 22f * s);
+                            g.DrawString(item.Description, font, brush, x + 12f * s, y + 26f * s);
                         }
-                        y += 40f * s;
                     }
-                    else
+
+                    // Control / Value
+                    var controlX = x + contentWidth - 300f * s;
+                    var controlW = 280f * s;
+
+                    if (item.Type == SettingsItemType.Bool)
                     {
-                        y += 22f * s;
+                        var val = item.GetValue?.Invoke();
+                        DrawToggle(g, controlX + controlW - 56f * s, y + (itemHeight - 24f * s) / 2f,
+                            56f * s, 24f * s, val is bool b ? b : false);
                     }
-                    continue;
-                }
-
-                // Item background on hover
-                var itemHeight = 56f * s;
-                if (!string.IsNullOrEmpty(item.Description)) itemHeight += 18f * s;
-
-                if (hover)
-                {
-                    using (var path = Theme.RoundedRect(itemRect with { Height = itemHeight }, 8f * s))
-                    using (var brush = new SolidBrush(Theme.ToolbarHover))
-                        g.FillPath(brush, path);
-                }
-
-                // Title
-                using (var font = new Font("Segoe UI", 10f * s, FontStyle.Regular, GraphicsUnit.Point))
-                using (var brush = new SolidBrush(Theme.Text))
-                {
-                    g.DrawString(item.Title, font, brush, x + 12f * s, y + 4f * s);
-                }
-
-                // Description
-                if (!string.IsNullOrEmpty(item.Description))
-                {
-                    using (var font = new Font("Segoe UI", 8.5f * s, FontStyle.Regular, GraphicsUnit.Point))
-                    using (var brush = new SolidBrush(Theme.Muted))
+                    else if (item.Type == SettingsItemType.Enum)
                     {
-                        g.DrawString(item.Description, font, brush, x + 12f * s, y + 26f * s);
+                        DrawDropdownLabel(g, controlX, y + (itemHeight - 32f * s) / 2f, controlW, 32f * s,
+                            item.GetDisplayValue?.Invoke() ?? "");
                     }
+                    else if (item.Type == SettingsItemType.Button)
+                    {
+                        DrawButtonLabel(g, controlX + controlW - 140f * s, y + (itemHeight - 30f * s) / 2f,
+                            130f * s, 30f * s, item.Title);
+                        _hoverLink = _sections.IndexOf(section) * 100 + i; // unique id for hit-test
+                    }
+
+                    y += itemHeight;
                 }
 
-                // Control / Value
-                var controlX = x + contentWidth - 300f * s;
-                var controlW = 280f * s;
-
-                if (item.Type == SettingsItemType.Bool)
-                {
-                    var val = item.GetValue?.Invoke();
-                    DrawToggle(g, controlX + controlW - 56f * s, y + (itemHeight - 24f * s) / 2f,
-                        56f * s, 24f * s, val is bool b ? b : false);
-                }
-                else if (item.Type == SettingsItemType.Enum)
-                {
-                    DrawDropdownLabel(g, controlX, y + (itemHeight - 32f * s) / 2f, controlW, 32f * s,
-                        item.GetDisplayValue?.Invoke() ?? "");
-                }
-                else if (item.Type == SettingsItemType.Button)
-                {
-                    DrawButtonLabel(g, controlX + controlW - 140f * s, y + (itemHeight - 30f * s) / 2f,
-                        130f * s, 30f * s, item.Title);
-                    _hoverLink = _sections.IndexOf(section) * 100 + i; // unique id for hit-test
-                }
-
-                y += itemHeight;
+                y += 16f * s;
             }
 
-            y += 16f * s;
+            // Footer
+            using (var font = new Font("Segoe UI", 8f * s, FontStyle.Regular, GraphicsUnit.Point))
+            using (var brush = new SolidBrush(Theme.Muted))
+            {
+                var footer = "Thay đổi lưu tự động · Khởi động lại app để áp dụng một số cài đặt";
+                g.DrawString(footer, font, brush, x, ClientSize.Height - 30f * s);
+            }
         }
-
-        // Footer
-        using (var font = new Font("Segoe UI", 8f * s, FontStyle.Regular, GraphicsUnit.Point))
-        using (var brush = new SolidBrush(Theme.Muted))
+        catch (Exception ex)
         {
-            var footer = "Thay đổi lưu tự động · Khởi động lại app để áp dụng một số cài đặt";
-            g.DrawString(footer, font, brush, x, ClientSize.Height - 30f * s);
+            // Silent fallback: draw error message
+            try
+            {
+                var g = e.Graphics;
+                g.Clear(Theme.Bg);
+                using var font = new Font("Segoe UI", 12f, FontStyle.Regular, GraphicsUnit.Point);
+                using var brush = new SolidBrush(Color.Red);
+                g.DrawString("Lỗi hiển thị cài đặt: " + ex.Message, font, brush, 40f, 40f);
+            }
+            catch { /* ignore */ }
         }
     }
 

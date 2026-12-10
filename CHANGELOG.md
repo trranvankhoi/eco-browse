@@ -4,6 +4,24 @@ Mọi thay đổi đáng chú ý của EcoBrowse được ghi ở đây.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
 phiên bản theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [1.4.2] — 2026-12-10
+
+### Tính năng tập trung vào Settings (eco://settings)
+- Thêm các mục cài đặt mới vào SettingsPage: Vertical tabs, Reader mode, Cosmetic adblock, Per-site adblock, Media controls, DNS-over-HTTPS, Custom title bar.
+- Thêm dialog "Chặn quảng cáo theo từng site" trong Settings (PerSiteAdBlock editor).
+- Thêm nút "Chụp màn hình trang" trong Settings.
+- Đồng bộ trạng thái nút toolbar với settings khi khởi tạo và khi lưu.
+- Thêm `SyncToolbarWithSettings()` để cập nhật UI ngay khi thay đổi cài đặt.
+
+### Sửa lỗi
+- Sửa `SettingsPage.OnPaint`: thêm try-catch để vẽ lại thông báo lỗi thay vì crash khi render lỗi.
+- Sửa `SettingsPage` PerSiteAdBlock item: dùng đúng constructor `Button` thay vì nhầm thành `Enum`.
+- Sửa `MainForm.ShowPerSiteAdBlockEditor`: không dùng `Microsoft.VisualBasic.Interaction.InputBox` (thiếu reference), thay bằng dialog `ShowInputDialog` tự viết.
+
+### Build
+- Clean build: 0 error trên mọi project (Core, Core.Tests, App, Tools).
+- Test logic: 94/94 pass.
+
 ## [1.4.1] — 2026-12-09
 
 ### Sửa lỗi crash (theo log thực tế trên Windows)

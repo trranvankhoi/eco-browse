@@ -229,6 +229,9 @@ public sealed class MainForm : Form
         ApplyVerticalTabs(_settings.VerticalTabs);
         _adblockButton.Checked = _settings.AdBlockEnabled;
         _dataSaverButton.Checked = _settings.DataSaver;
+        _readerModeButton!.Checked = _readerModeActive;
+        _verticalTabsButton!.Checked = _settings.VerticalTabs;
+        _mediaButton!.Checked = _settings.MediaControls;
         UpdateZoomIndicator();
 
         _shortcutFilter = new ShortcutFilter(this);
@@ -2109,6 +2112,21 @@ public sealed class MainForm : Form
         {
             Log.Warn("Save settings: " + ex.Message);
         }
+        SyncToolbarWithSettings();
+    }
+
+    private void SyncToolbarWithSettings()
+    {
+        try
+        {
+            _adblockButton.Checked = _settings.AdBlockEnabled;
+            _dataSaverButton.Checked = _settings.DataSaver;
+            _readerModeButton!.Checked = _readerModeActive;
+            _verticalTabsButton!.Checked = _settings.VerticalTabs;
+            _mediaButton!.Checked = _settings.MediaControls;
+            ApplyVerticalTabs(_settings.VerticalTabs);
+        }
+        catch { /* ignore */ }
     }
 
     private void ApplyTheme()
@@ -2783,6 +2801,131 @@ public sealed class MainForm : Form
                 t.Url)));
             _verticalTabStrip.EnsureActiveVisible();
         }
+    }
+
+    private void ShowPerSiteAdBlockEditor()
+    {
+        var dialog = new Form
+        {
+            Text = "Chặn quảng cáo theo từng site",
+            Size = new Size(700, 500),
+            StartPosition = FormStartPosition.CenterParent,
+            BackColor = Theme.Bg,
+        };
+
+        var list = new ListView
+        {
+            Dock = DockStyle.Fill,
+            View = View.Details,
+            FullRowSelect = true,
+            MultiSelect = false,
+            BackColor = Theme.Input,
+            ForeColor = Theme.Text,
+            BorderStyle = BorderStyle.None,
+        };
+        list.Columns.Add("Host", 300);
+        list.Columns.Add("Trạng thái", 120);
+
+        foreach (var kv in _settings.PerSiteAdBlock.OrderBy(k => k.Key))
+        {
+            var item = new ListViewItem(kv.Key);
+            item.SubItems.Add(kv.Value ? "Cho phép" : "Chặn");
+            list.Items.Add(item);
+        }
+
+        var btnAdd = new Button { Text = "Thêm host", Width = 100, Height = 30 };
+        var btnToggle = new Button { Text = "Đổi trạng thái", Width = 120, Height = 30 };
+        var btnRemove = new Button { Text = "Xoá", Width = 80, Height = 30 };
+        var btnClose = new Button { Text = "Đóng", Width = 80, Height = 30 };
+
+        btnAdd.Click += (_, _) =>
+        {
+            var input = ShowInputDialog("Nhập host (ví dụ: example.com):", "Thêm host");
+            if (!string.IsNullOrWhiteSpace(input))
+            {
+                var host = input.Trim().ToLowerInvariant();
+                if (!_settings.PerSiteAdBlock.ContainsKey(host))
+                {
+                    _settings.PerSiteAdBlock[host] = false;
+                    SaveSettings();
+                    var item = new ListViewItem(host);
+                    item.SubItems.Add("Chặn");
+                    list.Items.Add(item);
+                }
+            }
+        };
+
+        btnToggle.Click += (_, _) =>
+        {
+            if (list.SelectedItems.Count > 0)
+            {
+                var host = list.SelectedItems[0].Text;
+                var current = _settings.PerSiteAdBlock[host];
+                _settings.PerSiteAdBlock[host] = !current;
+                SaveSettings();
+                list.SelectedItems[0].SubItems[1].Text = _settings.PerSiteAdBlock[host] ? "Cho phép" : "Chặn";
+            }
+        };
+
+        btnRemove.Click += (_, _) =>
+        {
+            if (list.SelectedItems.Count > 0)
+            {
+                var host = list.SelectedItems[0].Text;
+                _settings.PerSiteAdBlock.Remove(host);
+                SaveSettings();
+                list.Items.Remove(list.SelectedItems[0]);
+            }
+        };
+
+        btnClose.Click += (_, _) => dialog.Close();
+
+        var btnPanel = new Panel { Dock = DockStyle.Bottom, Height = 40, BackColor = Theme.Toolbar };
+        btnPanel.Controls.AddRange(new Control[] { btnAdd, btnToggle, btnRemove, btnClose });
+        btnAdd.Location = new Point(10, 5);
+        btnToggle.Location = new Point(120, 5);
+        btnRemove.Location = new Point(250, 5);
+        btnClose.Location = new Point(dialog.Width - 100, 5);
+
+        dialog.Controls.Add(list);
+        dialog.Controls.Add(btnPanel);
+        dialog.ShowDialog(this);
+    }
+
+    private string? ShowInputDialog(string prompt, string title)
+    {
+        var inputDialog = new Form
+        {
+            Text = title,
+            Size = new Size(400, 150),
+            StartPosition = FormStartPosition.CenterParent,
+            BackColor = Theme.Bg,
+        };
+
+        var label = new Label
+        {
+            Text = prompt,
+            Location = new Point(20, 20),
+            Size = new Size(360, 20),
+            ForeColor = Theme.Text,
+        };
+
+        var textBox = new TextBox
+        {
+            Location = new Point(20, 50),
+            Size = new Size(340, 25),
+            BackColor = Theme.Input,
+            ForeColor = Theme.Text,
+        };
+
+        var btnOk = new Button { Text = "OK", Location = new Point(240, 90), Size = new Size(60, 25), DialogResult = DialogResult.OK };
+        var btnCancel = new Button { Text = "Hủy", Location = new Point(310, 90), Size = new Size(60, 25), DialogResult = DialogResult.Cancel };
+
+        inputDialog.Controls.AddRange(new Control[] { label, textBox, btnOk, btnCancel });
+        inputDialog.AcceptButton = btnOk;
+        inputDialog.CancelButton = btnCancel;
+
+        return inputDialog.ShowDialog(this) == DialogResult.OK ? textBox.Text : null;
     }
 
     private void InjectCosmeticAdBlock(ViewEntry entry)
