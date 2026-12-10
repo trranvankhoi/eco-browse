@@ -1,0 +1,50 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Install .NET MAUI Android workload
+        run: dotnet workload install maui-android
+
+      - name: Restore dependencies
+        run: dotnet restore EcoBrowse.Maui/EcoBrowse.Maui.csproj
+
+      - name: Build APK (Release)
+        run: dotnet publish EcoBrowse.Maui/EcoBrowse.Maui.csproj -f net8.0-android -c Release -o publish
+
+      - name: Sign APK (debug keystore)
+        run: |
+          $keystore = "publish\EcoBrowse.keystore"
+          keytool -genkeypair -v -keystore $keystore -alias ecobrowse -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=EcoBrowse, O=EcoBrowse, C=VN"
+          $apk = Get-ChildItem publish\*.apk | Select-Object -First 1
+          apksigner sign --ks $keystore --ks-key-alias ecobrowse --ks-pass pass:android --key-pass pass:android $apk.FullName
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EcoBrowse-APK
+          path: publish/*.apk
+          retention-days: 30
+
+      - name: Create GitHub Release (on tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v1
+        with:
+          files: publish/*.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
