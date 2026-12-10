@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Drawing.Imaging;
 using System.Drawing;
 using System.Globalization;
 using System.Text.Json;
@@ -14,6 +15,7 @@ using EcoBrowse.Core.Settings;
 using EcoBrowse.Core.Tabs;
 using Microsoft.Web.WebView2.Core;
 using EcoBrowse.Core.Update;
+using EcoBrowse.UI;
 
 namespace EcoBrowse.UI;
 
@@ -396,8 +398,6 @@ public sealed class MainForm : Form
 
         _newTabPage.SearchRequested += text => _ = NavigateAsync(text);
         _newTabPage.ShortcutRequested += url => _ = NavigateAsync(url);
-
-        _settingsPage.SearchRequested += text => _ = NavigateAsync(text);
 
         _backButton.Click += (_, _) => GoBack();
         _forwardButton.Click += (_, _) => GoForward();
@@ -1921,7 +1921,6 @@ public sealed class MainForm : Form
 
         if (_settingsPage.Visible)
         {
-            _settingsPage.FocusSearch();
             return;
         }
 
@@ -2412,6 +2411,7 @@ public sealed class MainForm : Form
         Add("Mở ecobrowse.json", OpenSettingsFile);
         Add("Mở thư mục dữ liệu", () => OpenPath(AppPaths.DataDir));
         Add("Mở thư mục userscript", () => OpenPath(AppPaths.UserscriptsDir));
+        Add("Chụp màn hình (Ctrl+Shift+S)", () => _ = ScreenshotAsync(), Keys.Control | Keys.Shift | Keys.S);
         Separator();
         Add("Kiểm tra cập nhật…", () => _ = CheckForUpdatesAsync(manual: true));
         Add("Tự kiểm tra cập nhật khi khởi động", () => ToggleAutoUpdate(), check: true, isChecked: _settings.AutoUpdateEnabled);
@@ -2622,6 +2622,48 @@ public sealed class MainForm : Form
         catch (Exception ex)
         {
             Log.Warn("Open path: " + ex.Message);
+        }
+    }
+
+    private async Task ScreenshotAsync()
+    {
+        try
+        {
+            var view = LiveActive;
+            if (view is null)
+            {
+                SetStatus("Không có trang web nào để chụp.");
+                return;
+            }
+
+            Directory.CreateDirectory(AppPaths.DownloadsDir);
+            var fileName = $"EcoBrowse_Screenshot_{DateTime.Now:yyyyMMdd_HHmmss}.png";
+            var filePath = Path.Combine(AppPaths.DownloadsDir, fileName);
+
+            // Ưu tiên dùng WebView2 CapturePreview (chụp nội dung trang đã render).
+            try
+            {
+                using var stream = await view.WebView.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, 0);
+                using var fs = File.Create(filePath);
+                await stream.CopyToAsync(fs);
+                SetStatus($"Đã chụp màn hình: {filePath}");
+                return;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("CapturePreview fallback: " + ex.Message);
+            }
+
+            // Fallback: vẽ bitmap từ điều khiển WinForms.
+            using var bmp = new Bitmap(view.WebView.Width, view.WebView.Height);
+            view.WebView.DrawToBitmap(bmp, new Rectangle(0, 0, view.WebView.Width, view.WebView.Height));
+            bmp.Save(filePath, ImageFormat.Png);
+            SetStatus($"Đã chụp màn hình (fallback): {filePath}");
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Screenshot: " + ex.Message);
+            SetStatus("Chụp màn hình thất bại: " + ex.Message);
         }
     }
 
@@ -2987,6 +3029,9 @@ public sealed class MainForm : Form
             case Keys.Control | Keys.Shift | Keys.N:
                 OpenPrivateWindow();
                 return true;
+            case Keys.Control | Keys.Shift | Keys.S:
+                _ = ScreenshotAsync();
+                return true;
             case Keys.Control | Keys.R:
             case Keys.F5:
                 Reload();
@@ -3031,7 +3076,6 @@ public sealed class MainForm : Form
                 }
                 if (_settingsPage.Visible)
                 {
-                    _settingsPage.ClearSearch();
                     return true;
                 }
                 if (_bookmarksPage.Visible)
