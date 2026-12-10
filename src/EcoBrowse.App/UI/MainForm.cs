@@ -3138,7 +3138,7 @@ public sealed class MainForm : Form
         {
             if (manual) SetStatus("Đang kiểm tra cập nhật…");
 
-            var current = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "1.1.0";
+            var current = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "1.4.2";
             var info = await _updateChecker.CheckForUpdateAsync(current, _settings.UpdateChannel);
 
             _settings.LastUpdateCheckUtc = DateTime.UtcNow;
@@ -3147,8 +3147,14 @@ public sealed class MainForm : Form
             if (info is null)
             {
                 if (manual)
-                    MessageBox.Show(this, "Bạn đang dùng phiên bản mới nhất.", "Cập nhật EcoBrowse",
-                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                {
+                    if (string.IsNullOrWhiteSpace(_settings.UpdateCheckUrl))
+                        MessageBox.Show(this, "Chưa cấu hình URL kiểm tra cập nhật. Vui lòng cài đặt UpdateCheckUrl trong ecobrowse.json.", "Cập nhật EcoBrowse",
+                            MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    else
+                        MessageBox.Show(this, "Bạn đang dùng phiên bản mới nhất.", "Cập nhật EcoBrowse",
+                            MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
                 return;
             }
 

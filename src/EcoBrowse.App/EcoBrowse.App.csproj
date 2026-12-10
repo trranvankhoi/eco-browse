@@ -8,10 +8,10 @@
     <Nullable>enable</Nullable>
     <RootNamespace>EcoBrowse</RootNamespace>
     <AssemblyName>EcoBrowse</AssemblyName>
-    <Version>1.1.0</Version>
-    <FileVersion>1.1.0.0</FileVersion>
-    <AssemblyVersion>1.1.0.0</AssemblyVersion>
-    <InformationalVersion>1.1.0</InformationalVersion>
+    <Version>1.4.2</Version>
+    <FileVersion>1.4.2.0</FileVersion>
+    <AssemblyVersion>1.4.2.0</AssemblyVersion>
+    <InformationalVersion>1.4.2</InformationalVersion>
     <Authors>EcoBrowse</Authors>
     <Company>EcoBrowse</Company>
     <Product>EcoBrowse</Product>
