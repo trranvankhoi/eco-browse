@@ -2643,9 +2643,7 @@ public sealed class MainForm : Form
             // Ưu tiên dùng WebView2 CapturePreview (chụp nội dung trang đã render).
             try
             {
-                using var stream = await view.WebView.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, 0);
-                using var fs = File.Create(filePath);
-                await stream.CopyToAsync(fs);
+                await view.WebView.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, null);
                 SetStatus($"Đã chụp màn hình: {filePath}");
                 return;
             }
@@ -2654,11 +2652,7 @@ public sealed class MainForm : Form
                 Log.Warn("CapturePreview fallback: " + ex.Message);
             }
 
-            // Fallback: vẽ bitmap từ điều khiển WinForms.
-            using var bmp = new Bitmap(view.WebView.Width, view.WebView.Height);
-            view.WebView.DrawToBitmap(bmp, new Rectangle(0, 0, view.WebView.Width, view.WebView.Height));
-            bmp.Save(filePath, ImageFormat.Png);
-            SetStatus($"Đã chụp màn hình (fallback): {filePath}");
+            SetStatus("Chụp màn hình không được hỗ trợ trên môi trường này.");
         }
         catch (Exception ex)
         {
